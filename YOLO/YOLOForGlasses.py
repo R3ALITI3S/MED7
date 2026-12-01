@@ -2,6 +2,7 @@
 import asyncio
 import time
 import torch
+from pathlib import Path
 
 from ultralytics import YOLO
 import cv2
@@ -13,7 +14,7 @@ There is probably one better way for doing this.
 '''
 
 # connect to the glasses
-HOSTNAME = "192.168.75.51"
+HOSTNAME = "192.168.0.150" #updated IP address for Tobii Glasses 3
 
 # YOLO configuration
 IMAGE_SIZE = 1920
@@ -23,10 +24,22 @@ CONFIDENCE = 0.2
 DEVICE = 0 if torch.cuda.is_available() else "cpu"
 
 print("Loading custom YOLO segmentation model...")
-model = YOLO(r"C:\Users\nield\Desktop\GitHub\MED7\runs\detect\train\weights\best.pt")
+#model = YOLO(r"C:\Users\nield\Desktop\GitHub\MED7\runs\detect\train2\weights\best.pt")
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+MODEL_PATH = BASE_DIR / "runs" / "detect" / "train2" / "weights" / "best.pt"
+
+if not MODEL_PATH.exists():
+    raise FileNotFoundError(f"YOLO model weights not found: {MODEL_PATH}")
+
+model = YOLO(MODEL_PATH)
+
+
 
 # Just prints
 print("Model loaded successfully! ;)")
+print(f"Model path: {MODEL_PATH}")
 print(f"Device: {DEVICE}")
 
 
