@@ -14,7 +14,8 @@ There is probably one better way for doing this.
 '''
 
 # connect to the glasses
-HOSTNAME = "192.168.0.150" #updated IP address for Tobii Glasses 3
+
+HOSTNAME = "192.168.0.150" #new http://192.168.0.150/ # old 192.168.75.51
 
 # YOLO configuration
 IMAGE_SIZE = 1920
@@ -34,7 +35,6 @@ if not MODEL_PATH.exists():
     raise FileNotFoundError(f"YOLO model weights not found: {MODEL_PATH}")
 
 model = YOLO(MODEL_PATH)
-
 
 
 # Just prints
