@@ -19,7 +19,7 @@ HOSTNAME = "192.168.0.150" #new http://192.168.0.150/ # old 192.168.75.51
 
 # YOLO configuration
 IMAGE_SIZE = 1920
-CONFIDENCE = 0.2
+CONFIDENCE = 0.4
 
 # Use GPU if available, otherwise CPU
 DEVICE = 0 if torch.cuda.is_available() else "cpu"
@@ -29,7 +29,7 @@ print("Loading custom YOLO segmentation model...")
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-MODEL_PATH = BASE_DIR / "runs" / "detect" / "train2" / "weights" / "best.pt"
+MODEL_PATH = BASE_DIR / "runs" / "detect" / "train" / "weights" / "best.pt"
 
 if not MODEL_PATH.exists():
     raise FileNotFoundError(f"YOLO model weights not found: {MODEL_PATH}")
