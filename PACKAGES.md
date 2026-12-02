@@ -2,6 +2,7 @@
 imports of packages
 
 ## MED7 application and scripts
+Pyhton 3.10.12
 
 | Package to install | Python import | Used for |
 | --- | --- | --- |
