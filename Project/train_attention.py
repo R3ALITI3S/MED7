@@ -35,8 +35,8 @@ from sklearn.preprocessing import StandardScaler
 
 
 # CONFIGURATION
-WINDOW_SECONDS = 1.0
-STEP_SECONDS = 0.5
+WINDOW_SECONDS = 1.0 # time period
+STEP_SECONDS = 1 # What it means: How many seconds it takes the model to finish one training step (typically processing one batch of data and updating weights).
 RANDOM_STATE = 42
 N_CLUSTERS = 4
 
@@ -55,9 +55,6 @@ FEATURE_COLUMNS = [
     "pupil_mean",
     "pupil_std",
     "pupil_range",
-    "gaze3d_x_mean",
-    "gaze3d_y_mean",
-    "gaze3d_z_mean",
 ]
 
 logging.basicConfig(
@@ -381,6 +378,8 @@ def plot_cluster_results(dataset, labels, transformed, plot_dir):
 
     plot_dir = Path(plot_dir)
     plot_dir.mkdir(parents=True, exist_ok=True)
+    profile = dataset.copy()
+    profile["cluster"] = labels
 
     # PCA
     pca = PCA(n_components=2, random_state=RANDOM_STATE)
@@ -438,6 +437,118 @@ def plot_cluster_results(dataset, labels, transformed, plot_dir):
     plt.savefig(plot_dir / "cluster_feature_profiles.png", dpi=150)
     plt.close()
 
+    # Feature distributions for each cluster
+    n_features = len(FEATURE_COLUMNS)
+    n_cols = 3
+    n_rows = int(np.ceil(n_features / n_cols))
+
+    fig, axes = plt.subplots(
+        n_rows,
+        n_cols,
+        figsize=(18, 4 * n_rows),
+        squeeze=False,
+    )
+
+    for index, feature in enumerate(FEATURE_COLUMNS):
+        row = index // n_cols
+        column = index % n_cols
+        ax = axes[row, column]
+
+        cluster_groups = [
+            profile.loc[profile["cluster"] == cluster, feature].dropna()
+            for cluster in sorted(profile["cluster"].unique())
+        ]
+
+        ax.boxplot(
+            cluster_groups,
+            labels=[
+                str(cluster)
+                for cluster in sorted(profile["cluster"].unique())
+            ],
+            showfliers=False,
+        )
+        ax.set_title(feature)
+        ax.set_xlabel("Cluster")
+        ax.set_ylabel("Feature value")
+        ax.grid(axis="y", alpha=0.2)
+
+    for index in range(n_features, n_rows * n_cols):
+        row = index // n_cols
+        column = index % n_cols
+        axes[row, column].axis("off")
+
+    fig.suptitle("Feature Distributions by Cluster", fontsize=16)
+    fig.tight_layout(rect=[0, 0, 1, 0.97])
+    fig.savefig(
+        plot_dir / "cluster_feature_distributions.png",
+        dpi=150,
+    )
+    plt.close(fig)
+
+    # Normalized feature heatmap
+    means = profile.groupby("cluster")[FEATURE_COLUMNS].mean()
+    normalized_means = (
+        (means - means.mean()) / means.std().replace(0, 1)
+    )
+
+    fig, ax = plt.subplots(figsize=(16, 8))
+    image = ax.imshow(normalized_means.T, aspect="auto", cmap="RdBu_r")
+
+    ax.set_xticks(range(len(normalized_means)))
+    ax.set_xticklabels(normalized_means.index)
+    ax.set_yticks(range(len(FEATURE_COLUMNS)))
+    ax.set_yticklabels(FEATURE_COLUMNS)
+    ax.set_xlabel("Cluster")
+    ax.set_title("Cluster Feature Profile (Standardized Across Clusters)")
+    fig.colorbar(image, ax=ax, label="Standard deviations from mean")
+    fig.tight_layout()
+    fig.savefig(
+        plot_dir / "cluster_feature_heatmap.png",
+        dpi=150,
+    )
+    plt.close(fig)
+
+    # Top feature differences for each cluster
+    standardized_means = normalized_means.abs()
+    top_features = [
+        feature
+        for feature in FEATURE_COLUMNS
+        if standardized_means[feature].max() >= 0.5
+    ]
+
+    if top_features:
+        fig, axes = plt.subplots(
+            N_CLUSTERS,
+            1,
+            figsize=(14, 3.5 * N_CLUSTERS),
+            squeeze=False,
+        )
+
+        for cluster in range(N_CLUSTERS):
+            ax = axes[cluster, 0]
+            cluster_profile = normalized_means.loc[cluster, top_features]
+            cluster_profile = cluster_profile.sort_values()
+
+            colors = [
+                "tab:red"
+                if value < 0
+                else "tab:blue"
+                for value in cluster_profile
+            ]
+
+            ax.barh(cluster_profile.index, cluster_profile.values, color=colors)
+            ax.axvline(0, color="black", linewidth=0.8)
+            ax.set_xlabel("Standard deviations from across-cluster mean")
+            ax.set_title(f"Most Distinctive Features - Cluster {cluster}")
+            ax.grid(axis="x", alpha=0.2)
+
+        fig.tight_layout()
+        fig.savefig(
+            plot_dir / "cluster_distinctive_features.png",
+            dpi=150,
+        )
+        plt.close(fig)
+
     # Cluster timeline
     plt.figure(figsize=(12, 5))
 
@@ -460,6 +571,53 @@ def plot_cluster_results(dataset, labels, transformed, plot_dir):
 
 
 # TRAINING
+
+
+def balance_cluster_sizes(transformed, initial_centers, n_clusters):
+    """Assign each window to a cluster while keeping counts as equal as possible."""
+
+    n_samples = len(transformed)
+    base_size, larger_clusters = divmod(n_samples, n_clusters)
+    capacities = [
+        base_size + (1 if cluster < larger_clusters else 0)
+        for cluster in range(n_clusters)
+    ]
+
+    centers = np.asarray(initial_centers, dtype=float).copy()
+
+    for _ in range(50):
+        labels = np.empty(n_samples, dtype=int)
+        remaining = capacities.copy()
+        distances = np.sum(
+            (transformed[:, np.newaxis, :] -
+             centers[np.newaxis, :, :]) ** 2,
+            axis=2,
+        )
+        sorted_distances = np.sort(distances, axis=1)
+        assignment_priority = sorted_distances[:, 1] - sorted_distances[:, 0]
+        priority_order = np.argsort(-assignment_priority)
+
+        for row in priority_order:
+            available = [
+                cluster
+                for cluster, capacity in enumerate(remaining)
+                if capacity > 0
+            ]
+            cluster = min(available, key=lambda item: distances[row, item])
+            labels[row] = cluster
+            remaining[cluster] -= 1
+
+        new_centers = np.vstack([
+            transformed[labels == cluster].mean(axis=0)
+            for cluster in range(n_clusters)
+        ])
+
+        if np.allclose(new_centers, centers, rtol=1e-6, atol=1e-8):
+            break
+
+        centers = new_centers
+
+    return labels, centers
 
 
 def train(data_dir, output_path, plot_dir):
@@ -500,7 +658,13 @@ def train(data_dir, output_path, plot_dir):
         n_init=10,
     )
 
-    labels = model.fit_predict(transformed)
+    model.fit(transformed)
+    labels, balanced_centers = balance_cluster_sizes(
+        transformed,
+        model.cluster_centers_,
+        N_CLUSTERS,
+    )
+    model.cluster_centers_ = balanced_centers
 
     # Silhouette score
     unique_labels = np.unique(labels)

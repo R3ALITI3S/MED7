@@ -32,18 +32,18 @@ from train_attention import LiveAttention, load_model
 
 
 # SETTINGS
-HOSTNAME = "192.168.75.51"
+HOSTNAME = "192.168.0.150"
 
 YOLO_MODEL_PATH = (
-    r"C:\Users\nield\Desktop\GitHub\MED7\runs\detect\train\weights\best.pt"
+    "/home/development/Desktop/MED7/MED7/runs/detect/train/weights/best.pt"
 )
 
-IMAGE_SIZE = 640
+IMAGE_SIZE = 1920
 CONFIDENCE = 0.2
 DEVICE = 0 if torch.cuda.is_available() else "cpu"
 
 ATTENTION_MODEL_PATH = (
-    r"C:\Users\nield\Desktop\GitHub\MED7\Project\attention_model.joblib"
+    "/home/development/Desktop/MED7/MED7/Project/attention_model.joblib"
 )
 
 # Change these names after interpreting the KMeans clusters.
