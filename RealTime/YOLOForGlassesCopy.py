@@ -8,7 +8,7 @@ from ultralytics import YOLO
 import cv2
 from g3pylib import connect_to_glasses
 
-from RealTime.EyeMovementDetector import EyeMovementDetector
+from EyeMovementDetector import EyeMovementDetector
 
 
 # connect to the glasses
@@ -63,7 +63,7 @@ async def gaze_reader(gaze_stream, gaze_data):
 
         gaze, gaze_timestamp = await gaze_stream.get()
 
-        if gaze:
+        if gaze and gaze_timestamp is not None:
             gaze_data["gaze"] = gaze
             gaze_data["timestamp"] = gaze_timestamp
 
