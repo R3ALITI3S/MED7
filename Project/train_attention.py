@@ -38,7 +38,7 @@ from sklearn.preprocessing import StandardScaler
 WINDOW_SECONDS = 1.0 # time period
 STEP_SECONDS = 1 # What it means: How many seconds it takes the model to finish one training step (typically processing one batch of data and updating weights).
 RANDOM_STATE = 42
-N_CLUSTERS = 4
+N_CLUSTERS = 3
 
 FEATURE_COLUMNS = [
     "gaze_x_mean",
