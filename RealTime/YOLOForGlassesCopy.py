@@ -122,7 +122,8 @@ async def main():
                         "Velocity",
                         "Duration",
                         "Attention",
-                        "YOLO_Detections"
+                        "YOLO_Detections",
+                        "Attention_State"
                     ])
 
                     print(f"Saving data to: {csv_filename}")
@@ -164,7 +165,8 @@ async def main():
                             movement = "UNKNOWN"
                             velocity = 0.0
                             duration = 0.0
-                            attention_label = "none"
+                            attention_label = "Outside"
+                            attention_state = "UNKNOWN"
 
                             # YOLO prediction
                             results = await asyncio.to_thread(
@@ -253,59 +255,54 @@ async def main():
                                                     attention_label = class_name
                                                     break
 
-                                                    #Save AOI history
-                                                    attention_history.append(
-                                                        (gaze_time, attention_label)
+                                        #Save AOI history
+                                        attention_history.append(
+                                            (gaze_time, attention_label)
+                                        )
+
+                                        #Saves for each 2 seconds
+                                        while (
+                                                len(attention_history) > 0
+                                                and gaze_time - attention_history[0][0] > 2.0
+                                             ):
+
+                                                #Calculate ratios
+                                                attention_history.popleft()
+
+                                        total = len(attention_history)
+
+                                        screen_ratio = 0
+                                        robot_ratio = 0
+                                        outside_ratio = 0
+
+                                        if total > 0:
+                                            screen_count = sum(
+                                                    1 for _, label in attention_history
+                                                    if label == "TV"
+                                            )
+
+                                            robot_count = sum(
+                                                1 for _, label in attention_history
+                                                if label == "Robot"
+                                            )
+
+                                            outside_count = sum(
+                                                    1 for _, label in attention_history
+                                                    if label == "Outside"
                                                     )
 
-                                                    #Saves for each 2 seconds
-                                                    while (
-                                                            len(attention_history) > 0
-                                                            and gaze_time - attention_history[0][0] > 2.0
-                                                    ):
-
-                                                        #Calculate ratios
-                                                        attention_history.popleft()
-
-                                                        total = len(attention_history)
-
-                                                        screen_ratio = 0
-                                                        robot_ratio = 0
-                                                        outside_ratio = 0
-
-                                                        if total > 0:
-                                                            screen_count = sum(
-                                                                1 for _, label in attention_history
-                                                                if label == "TV"
-                                                            )
-
-                                                            robot_count = sum(
-                                                                1 for _, label in attention_history
-                                                                if label == "Mirokai"
-                                                            )
-
-                                                            outside_count = sum(
-                                                                1 for _, label in attention_history
-                                                                if label == "none"
-                                                            )
-
-                                                            screen_ratio = screen_count / total
-                                                            robot_ratio = robot_count / total
-                                                            outside_ratio = outside_count / total
+                                            screen_ratio = screen_count / total
+                                            robot_ratio = robot_count / total
+                                            outside_ratio = outside_count / total
 
 
-                                                            #Attention state
-                                                            if outside_ratio > 0.50:
-
-                                                                attention_state = "DISTRACTED"
-
-                                                            elif outside_ratio > 0.25:
-
-                                                                attention_state = "LOSING ATTENTION"
-
-                                                            else:
-
-                                                                attention_state = "ATTENTIVE"
+                                            #Attention state
+                                            if outside_ratio > 0.50:
+                                                attention_state = "DISTRACTED"
+                                            elif outside_ratio > 0.25:
+                                                attention_state = "LOSING ATTENTION"
+                                            else:
+                                                attention_state = "ATTENTIVE"
 
 
                                         # ------------------------------------------------
@@ -420,7 +417,8 @@ async def main():
                                 f"{velocity:.2f}",
                                 f"{duration:.2f}",
                                 attention_label,
-                                detections_string
+                                detections_string,
+                                attention_state
                             ])
 
                             csv_file.flush()
