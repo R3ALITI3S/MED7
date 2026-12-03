@@ -34,7 +34,6 @@ if not MODEL_PATH.exists():
 
 model = YOLO(MODEL_PATH)
 
-
 # Just prints
 print("Model loaded successfully! ;)")
 print(f"Model path: {MODEL_PATH}")
@@ -187,7 +186,7 @@ async def main():
                                         cv2.putText(
                                             annotated_image,
                                             f"Attention: {attention_label}",
-                                            (20, 145),
+                                            (20, 180),
                                             cv2.FONT_HERSHEY_SIMPLEX,
                                             0.6,
                                             (255, 255, 255),
@@ -272,7 +271,7 @@ async def main():
                             cv2.putText(
                                 annotated_image,
                                 f"YOLO FPS: {fps:.1f}",
-                                (20, 80),
+                                (20, 210),
                                 cv2.FONT_HERSHEY_SIMPLEX,
                                 0.8,
                                 (255, 255, 0),
