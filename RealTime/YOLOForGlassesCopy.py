@@ -8,6 +8,7 @@ import cv2
 from g3pylib import connect_to_glasses
 from EyeMovementDetector import EyeMovementDetector
 
+from collections import deque # Used to make a list
 import csv
 
 
@@ -70,6 +71,7 @@ async def gaze_reader(gaze_stream, gaze_data):
 
 
 async def main():
+    attention_history = deque()
     async with connect_to_glasses.with_hostname(HOSTNAME) as g3:
         print("=" * 70)
         print(f"Connected to Tobii Glasses 3: {HOSTNAME}")
@@ -251,6 +253,61 @@ async def main():
                                                     attention_label = class_name
                                                     break
 
+                                                    #Save AOI history
+                                                    attention_history.append(
+                                                        (gaze_time, attention_label)
+                                                    )
+
+                                                    #Saves for each 2 seconds
+                                                    while (
+                                                            len(attention_history) > 0
+                                                            and gaze_time - attention_history[0][0] > 2.0
+                                                    ):
+
+                                                        #Calculate ratios
+                                                        attention_history.popleft()
+
+                                                        total = len(attention_history)
+
+                                                        screen_ratio = 0
+                                                        robot_ratio = 0
+                                                        outside_ratio = 0
+
+                                                        if total > 0:
+                                                            screen_count = sum(
+                                                                1 for _, label in attention_history
+                                                                if label == "TV"
+                                                            )
+
+                                                            robot_count = sum(
+                                                                1 for _, label in attention_history
+                                                                if label == "Mirokai"
+                                                            )
+
+                                                            outside_count = sum(
+                                                                1 for _, label in attention_history
+                                                                if label == "none"
+                                                            )
+
+                                                            screen_ratio = screen_count / total
+                                                            robot_ratio = robot_count / total
+                                                            outside_ratio = outside_count / total
+
+
+                                                            #Attention state
+                                                            if outside_ratio > 0.50:
+
+                                                                attention_state = "DISTRACTED"
+
+                                                            elif outside_ratio > 0.25:
+
+                                                                attention_state = "LOSING ATTENTION"
+
+                                                            else:
+
+                                                                attention_state = "ATTENTIVE"
+
+
                                         # ------------------------------------------------
                                         # DRAW GAZE POINT
                                         # ------------------------------------------------
@@ -303,6 +360,16 @@ async def main():
                                             cv2.FONT_HERSHEY_SIMPLEX,
                                             0.6,
                                             (255, 255, 255),
+                                            2
+                                        )
+
+                                        cv2.putText(
+                                            annotated_image,
+                                            f"State: {attention_state}",
+                                            (20, 215),
+                                            cv2.FONT_HERSHEY_SIMPLEX,
+                                            0.7,
+                                            (0, 255, 255),
                                             2
                                         )
 
