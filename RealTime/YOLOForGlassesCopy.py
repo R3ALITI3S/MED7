@@ -171,6 +171,29 @@ async def main():
                                         px = int(gx * width)
                                         py = int(gy * height)
 
+                                        # Attention classifier
+                                        attention_label = "none"
+
+                                        boxes = results.boxes
+                                        if boxes is not None and len(boxes) > 0:
+                                            for box, cls_id in zip(boxes.xyxy, boxes.cls):
+                                                bx1, by1, bx2, by2 = box.tolist()
+                                                class_name = model.names[int(cls_id)]
+
+                                                if bx1 <= px <= bx2 and by1 <= py <= by2:
+                                                    attention_label = class_name
+                                                    break
+
+                                        cv2.putText(
+                                            annotated_image,
+                                            f"Attention: {attention_label}",
+                                            (20, 145),
+                                            cv2.FONT_HERSHEY_SIMPLEX,
+                                            0.6,
+                                            (255, 255, 255),
+                                            2
+                                        )
+
                                         # Movement-specific colours (BGR)
                                         colors = {
                                             "FIXATION": (0, 255, 0),
