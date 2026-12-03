@@ -262,7 +262,7 @@ async def main():
                                         #Saves for each 2 seconds
                                         while (
                                                 len(attention_history) > 0
-                                                and gaze_time - attention_history[0][0] > 2.0
+                                                and gaze_time - attention_history[0][0] > 3.0
                                              ):
 
                                                 #Calculate ratios
