@@ -1,4 +1,3 @@
-
 import asyncio
 import time
 import torch
@@ -7,11 +6,15 @@ from pathlib import Path
 from ultralytics import YOLO
 import cv2
 from g3pylib import connect_to_glasses
-
 from EyeMovementDetector import EyeMovementDetector
+
+from collections import deque # Used to make a list
+import csv
 
 
 # connect to the glasses
+
+P = 1 # Participant Nr
 
 HOSTNAME = "192.168.0.150" #new http://192.168.0.150/ # old 192.168.75.51
 
@@ -38,7 +41,6 @@ model = YOLO(MODEL_PATH)
 print("Model loaded successfully! ;)")
 print(f"Model path: {MODEL_PATH}")
 print(f"Device: {DEVICE}")
-
 
 
 async def camera_reader(video_stream, frame_queue):
@@ -68,6 +70,7 @@ async def gaze_reader(gaze_stream, gaze_data):
 
 
 async def main():
+    attention_history = deque()
     async with connect_to_glasses.with_hostname(HOSTNAME) as g3:
         print("=" * 70)
         print(f"Connected to Tobii Glasses 3: {HOSTNAME}")
@@ -96,6 +99,37 @@ async def main():
                     # Initialize eye movement detector
                     eye_detector = EyeMovementDetector()
 
+                    CSV_DIR = BASE_DIR / "RealTimeData"
+                    CSV_DIR.mkdir(parents=True, exist_ok=True)
+
+                    # CSV logging
+                    csv_filename = CSV_DIR / f"Live_Eye_tracking_data_P{P}.csv"
+
+                    csv_file = open(csv_filename, mode="w", newline="", encoding="utf-8")
+
+                    csv_writer = csv.writer(csv_file)
+
+                    # CSV headers
+                    csv_writer.writerow([
+                        "Time_Seconds",
+                        "YOLO_FPS",
+                        "Gaze_X",
+                        "Gaze_Y",
+                        "Gaze_Pixel_X",
+                        "Gaze_Pixel_Y",
+                        "Eye_Movement",
+                        "Velocity",
+                        "Duration",
+                        "Attention",
+                        "YOLO_Detections",
+                        "Attention_State"
+                    ])
+
+                    print(f"Saving data to: {csv_filename}")
+
+                    # Make sure CSV headers are saved
+                    csv_file.flush()
+
                     # Start independent capture tasks
                     camera_task = asyncio.create_task(
                         camera_reader(video_stream, frame_queue)
@@ -112,13 +146,28 @@ async def main():
 
                     try:
 
+                        test_start_time = time.monotonic() # Normal timer
+
                         while True:
+
+                            test_elapsed = time.monotonic() - test_start_time # Timed counter instead of date-based
 
                             # Get newest camera frame
                             image, timestamp = await frame_queue.get()
 
-                            # YOLO BLOCK
+                            # Initialize CSV variables for each frame
+                            gx = None
+                            gy = None
+                            px = None
+                            py = None
 
+                            movement = "UNKNOWN"
+                            velocity = 0.0
+                            duration = 0.0
+                            attention_label = "Outside"
+                            attention_state = "UNKNOWN"
+
+                            # YOLO prediction
                             results = await asyncio.to_thread(
                                 lambda: model.predict(
                                     source=image,
@@ -129,19 +178,36 @@ async def main():
                                 )[0]
                             )
 
-                            # Draw segmentation masks, bounding
-                            # boxes, class labels and confidence.
-                            annotated_image = results.plot()
+                            # Extract YOLO detections
+                            detections = []
 
-                            # The gaze dot being shown.
-                            current_gaze = gaze_data["gaze"]
+                            if results.boxes is not None:
+
+                                for box, cls_id, conf in zip(
+                                        results.boxes.xyxy,
+                                        results.boxes.cls,
+                                        results.boxes.conf
+                                ):
+                                    class_name = model.names[int(cls_id)]
+
+                                    detections.append(
+                                        f"{class_name}:{float(conf):.3f}"
+                                    )
+
+                            detections_string = "; ".join(detections)
+
+                            # Annotate image
+                            annotated_image = results.plot()
 
                             height, width = annotated_image.shape[:2]
 
-                            # Eye movement analysis
+                            # ------------------------------------------------
+                            # EYE MOVEMENT ANALYSIS
+                            # ------------------------------------------------
+
                             current_gaze = gaze_data["gaze"]
 
-                            if current_gaze:
+                            if current_gaze is not None:
 
                                 gaze2d = current_gaze.get("gaze2d")
 
@@ -151,10 +217,10 @@ async def main():
 
                                     if 0 <= gx <= 1 and 0 <= gy <= 1:
 
-                                        # Get timestamp
+                                        # Get gaze timestamp
                                         gaze_timestamp = gaze_data["timestamp"]
 
-                                        # Use seconds for timestamp calculations
+                                        # Convert timestamp to seconds
                                         if hasattr(gaze_timestamp, "total_seconds"):
                                             gaze_time = gaze_timestamp.total_seconds()
                                         else:
@@ -166,34 +232,82 @@ async def main():
                                             gaze_time
                                         )
 
-                                        # Convert gaze to pixels
+                                        # Convert normalized gaze coordinates to pixels
                                         px = int(gx * width)
                                         py = int(gy * height)
 
-                                        # Attention classifier
-                                        attention_label = "none"
+                                        # ------------------------------------------------
+                                        # ATTENTION CLASSIFICATION
+                                        # ------------------------------------------------
 
                                         boxes = results.boxes
+
                                         if boxes is not None and len(boxes) > 0:
+
                                             for box, cls_id in zip(boxes.xyxy, boxes.cls):
+
                                                 bx1, by1, bx2, by2 = box.tolist()
+
                                                 class_name = model.names[int(cls_id)]
 
                                                 if bx1 <= px <= bx2 and by1 <= py <= by2:
                                                     attention_label = class_name
                                                     break
 
-                                        cv2.putText(
-                                            annotated_image,
-                                            f"Attention: {attention_label}",
-                                            (20, 180),
-                                            cv2.FONT_HERSHEY_SIMPLEX,
-                                            0.6,
-                                            (255, 255, 255),
-                                            2
+                                        #Save AOI history
+                                        attention_history.append(
+                                            (gaze_time, attention_label)
                                         )
 
-                                        # Movement-specific colours (BGR)
+                                        #Saves for each 2 seconds
+                                        while (
+                                                len(attention_history) > 0
+                                                and gaze_time - attention_history[0][0] > 2.0
+                                             ):
+
+                                                #Calculate ratios
+                                                attention_history.popleft()
+
+                                        total = len(attention_history)
+
+                                        screen_ratio = 0
+                                        robot_ratio = 0
+                                        outside_ratio = 0
+
+                                        if total > 0:
+                                            screen_count = sum(
+                                                    1 for _, label in attention_history
+                                                    if label == "TV"
+                                            )
+
+                                            robot_count = sum(
+                                                1 for _, label in attention_history
+                                                if label == "Robot"
+                                            )
+
+                                            outside_count = sum(
+                                                    1 for _, label in attention_history
+                                                    if label == "Outside"
+                                                    )
+
+                                            screen_ratio = screen_count / total
+                                            robot_ratio = robot_count / total
+                                            outside_ratio = outside_count / total
+
+
+                                            #Attention state
+                                            if outside_ratio > 0.50:
+                                                attention_state = "DISTRACTED"
+                                            elif outside_ratio > 0.25:
+                                                attention_state = "LOSING ATTENTION"
+                                            else:
+                                                attention_state = "ATTENTIVE"
+
+
+                                        # ------------------------------------------------
+                                        # DRAW GAZE POINT
+                                        # ------------------------------------------------
+
                                         colors = {
                                             "FIXATION": (0, 255, 0),
                                             "SACCADE": (0, 0, 255),
@@ -201,12 +315,8 @@ async def main():
                                             "UNKNOWN": (255, 255, 255)
                                         }
 
-                                        color = colors.get(
-                                            movement,
-                                            (255, 255, 255)
-                                        )
+                                        color = colors.get(movement, (255, 255, 255))
 
-                                        # Draw gaze point
                                         cv2.circle(
                                             annotated_image,
                                             (px, py),
@@ -215,7 +325,10 @@ async def main():
                                             -1
                                         )
 
-                                        # Draw gaze information
+                                        # ------------------------------------------------
+                                        # DRAW EYE MOVEMENT INFORMATION
+                                        # ------------------------------------------------
+
                                         cv2.putText(
                                             annotated_image,
                                             f"Movement: {movement}",
@@ -238,7 +351,7 @@ async def main():
 
                                         cv2.putText(
                                             annotated_image,
-                                            f"Velocity: {velocity:.3f} norm/s",
+                                            f"Attention: {attention_label}",
                                             (20, 110),
                                             cv2.FONT_HERSHEY_SIMPLEX,
                                             0.6,
@@ -248,7 +361,17 @@ async def main():
 
                                         cv2.putText(
                                             annotated_image,
-                                            f"Duration: {duration:.3f}s",
+                                            f"State: {attention_state}",
+                                            (20, 215),
+                                            cv2.FONT_HERSHEY_SIMPLEX,
+                                            0.7,
+                                            (0, 255, 255),
+                                            2
+                                        )
+
+                                        cv2.putText(
+                                            annotated_image,
+                                            f"Velocity: {velocity:.3f} norm/s",
                                             (20, 145),
                                             cv2.FONT_HERSHEY_SIMPLEX,
                                             0.6,
@@ -256,22 +379,57 @@ async def main():
                                             2
                                         )
 
-                            # FPS:
+                                        cv2.putText(
+                                            annotated_image,
+                                            f"Duration: {duration:.3f}s",
+                                            (20, 180),
+                                            cv2.FONT_HERSHEY_SIMPLEX,
+                                            0.6,
+                                            (255, 255, 255),
+                                            2
+                                        )
+
+                            # ------------------------------------------------
+                            # FPS calculation
+                            # ------------------------------------------------
+
                             frame_counter += 1
                             elapsed = time.monotonic() - fps_start
+
                             if elapsed >= 1.0:
-
                                 fps = frame_counter / elapsed
-
                                 frame_counter = 0
                                 fps_start = time.monotonic()
 
-                            # INFORMATIONS:
+                            # ------------------------------------------------
+                            # SAVE CSV DATA
+                            # ------------------------------------------------
+
+                            csv_writer.writerow([
+                                f"{test_elapsed:.3f}",
+                                f"{fps:.1f}",
+                                gx,
+                                gy,
+                                px,
+                                py,
+                                movement,
+                                f"{velocity:.2f}",
+                                f"{duration:.2f}",
+                                attention_label,
+                                detections_string,
+                                attention_state
+                            ])
+
+                            csv_file.flush()
+
+                            # ------------------------------------------------
+                            # DISPLAY VIDEO
+                            # ------------------------------------------------
 
                             cv2.putText(
                                 annotated_image,
                                 f"YOLO FPS: {fps:.1f}",
-                                (20, 210),
+                                (20, 215),
                                 cv2.FONT_HERSHEY_SIMPLEX,
                                 0.8,
                                 (255, 255, 0),
@@ -280,7 +438,7 @@ async def main():
 
                             cv2.putText(
                                 annotated_image,
-                                f"Timestamp: {timestamp}",
+                                f"Timestamp: {test_elapsed:.2f}",
                                 (20, height - 20),
                                 cv2.FONT_HERSHEY_SIMPLEX,
                                 0.6,
@@ -288,7 +446,6 @@ async def main():
                                 2
                             )
 
-                            # Show the actual live video
                             cv2.imshow(
                                 "Tobii Glasses 3 - YOLO Segmentation",
                                 annotated_image
@@ -301,7 +458,6 @@ async def main():
 
                     finally:
 
-                        # Stop background tasks
                         camera_task.cancel()
                         gaze_task.cancel()
 
@@ -311,9 +467,11 @@ async def main():
                             return_exceptions=True
                         )
 
+                        csv_file.close()
                         cv2.destroyAllWindows()
 
                         print("Real-time segmentation stopped.")
+                        print(f"CSV saved to: {csv_filename}")
 
 
 # HIT THE PEDAL
