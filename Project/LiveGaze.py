@@ -27,15 +27,14 @@ import torch
 from ultralytics import YOLO
 from g3pylib import connect_to_glasses
 
-from train_attention import LiveAttention, load_model
-
+from train_attention import LiveAttention, load_model # from train_attention import LiveAttention, load_model
 
 
 # SETTINGS
 HOSTNAME = "192.168.0.150"
 
 YOLO_MODEL_PATH = (
-    "/home/development/Desktop/MED7/MED7/runs/detect/train/weights/best.pt"
+    r"C:\Users\nield\Desktop\GitHub\MED7\runs\detect\train\weights\best.pt"
 )
 
 IMAGE_SIZE = 1920
@@ -43,7 +42,7 @@ CONFIDENCE = 0.2
 DEVICE = 0 if torch.cuda.is_available() else "cpu"
 
 ATTENTION_MODEL_PATH = (
-    "/home/development/Desktop/MED7/MED7/Project/attention_model.joblib"
+    r"C:\Users\nield\Desktop\GitHub\MED7\Project\attention_model.joblib"
 )
 
 # Change these names after interpreting the KMeans clusters.
@@ -447,15 +446,26 @@ async def main():
             f"Attention model not found: {attention_path}"
         )
 
-    # Load attention model
-    attention_bundle = load_model(str(attention_path))
+    # Load the trained KMeans model and its preprocessing pipeline
+    attention_bundle = load_model(attention_path)
+
+    # Create the live estimator using the saved model
     estimator = LiveAttention(attention_bundle)
 
-    LOGGER.info(
-        "Loaded KMeans model with %s clusters",
+    # Get the number of clusters from the saved model
+    n_clusters = attention_bundle.get(
+        "k",
         attention_bundle.get("n_clusters", "unknown")
     )
 
+    LOGGER.info("Successfully loaded attention model")
+    LOGGER.info("Model type: KMeans")
+    LOGGER.info("Number of clusters: %s", n_clusters)
+    LOGGER.info("Features: %s", attention_bundle.get("features", []))
+    LOGGER.info(
+        "Window duration: %s seconds",
+        attention_bundle.get("window_seconds", "unknown")
+    )
     # Load YOLO
     print("Loading YOLO model...")
 
