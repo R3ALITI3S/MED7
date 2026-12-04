@@ -80,6 +80,7 @@ def load_gaze_file(path):
     records = []
 
     with open(path, "r", encoding="utf-8") as file:
+        print(f"Reading gaze data from {path}...")
 
         for line_number, line in enumerate(file, start=1):
 
