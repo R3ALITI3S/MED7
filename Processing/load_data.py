@@ -4,13 +4,11 @@ from pathlib import Path
 import pandas as pd
 import numpy as np
 
-# From page 87 in the ML book
 
 P = 13  # Participant number
 
 # --- TASK SWITCH TIMESTAMPS ---
-# Change these timestamps to match your experiment.
-# --- TASK SWITCH TIMESTAMPS (seconds) ---
+# Manually change these timestamps (in seconds) to match your participant.
 TASK_SWITCHES = [
     0,      # Task 1 starts
     213,    # Task 2 starts
@@ -40,6 +38,7 @@ def assign_tasks(df):
         df["timestamp"] >= 1180
     ]
 
+    # Assign a task label to each row in your DataFrame based on its timestamp (conditions)
     df["task"] = np.select(
         conditions,
         TASK_NAMES,
