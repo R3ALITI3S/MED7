@@ -26,7 +26,6 @@ os.makedirs(output_folder, exist_ok=True)
 # Import and combine all CSV files into a dataframe
 dataframes = []
 
-
 # concat = concatenate - join all data into one.
 # I really don't know if this is needed or we still should keep them separate. - Probably separate
 # df = pd.concat(dataframes, ignore_index=True)
@@ -98,8 +97,6 @@ for file in csv_files:
     df = df.reset_index()
 
     # Light smoothing (median filter, window ~5 samples) to reduce noise, then compute velocity per sample: v = dist(gaze_t, gaze_t-1) / dt in °/s (convert px→deg using viewing distance or tracker calibration).
-
-
     # The rolling median filter, 5 samples to calculate the median of each sample, center=True centres the window around each sample
     # min_periods=1 allows smoothing even when fewer than 5 samples are available
     df["gaze2d_x_smooth"] = df["gaze2d_x"].rolling(
@@ -115,7 +112,7 @@ for file in csv_files:
     screen_height = 0.299
 
     # Define the distance between the participant and the screen
-    viewing_distance = 0.600
+    viewing_distance = 3
 
     # Convert normalized horizontal gaze coordinates (0–1) into metres
     # Subtract 0.5 to center the coordinates around the middle of the screen
