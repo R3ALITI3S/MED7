@@ -2,10 +2,52 @@ import gzip                 # to open the compressed .gz file
 import json                 # to turn each line of text into a Python dictionary
 from pathlib import Path
 import pandas as pd
+import numpy as np
 
 # From page 87 in the ML book
 
 P = 13  # Participant number
+
+# --- TASK SWITCH TIMESTAMPS ---
+# Change these timestamps to match your experiment.
+# --- TASK SWITCH TIMESTAMPS (seconds) ---
+TASK_SWITCHES = [
+    0,      # Task 1 starts
+    213,    # Task 2 starts
+    635,    # Task 3 starts
+    1022,    # Task 4 starts
+    1195     # Task 5 starts
+]
+
+TASK_NAMES = [
+    "Introduction",
+    "Explain Topic 1",
+    "Correct in Neo4J",
+    "Explain Topic 2",
+    "Correct in Neo4J again",
+]
+
+def assign_tasks(df):
+    df = df.copy()
+
+    df["timestamp"] = pd.to_numeric(df["timestamp"])
+
+    conditions = [
+        df["timestamp"] < 210,
+        (df["timestamp"] >= 210) & (df["timestamp"] < 560),
+        (df["timestamp"] >= 560) & (df["timestamp"] < 848),
+        (df["timestamp"] >= 848) & (df["timestamp"] < 1180),
+        df["timestamp"] >= 1180
+    ]
+
+    df["task"] = np.select(
+        conditions,
+        TASK_NAMES,
+        default="Unknown"
+    )
+
+    return df
+
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
@@ -19,6 +61,7 @@ def open_text(path):
     return open(path, "rt", encoding="utf-8")
 
 
+
 def load_gaze_data(root=PROJECT_ROOT / "RawData" / "GazeData", filename=f"Participant_{P}_GZ"):
     """Load every gazedata.gz found under `root` into one DataFrame.
 
@@ -26,6 +69,9 @@ def load_gaze_data(root=PROJECT_ROOT / "RawData" / "GazeData", filename=f"Partic
     is stored in the "participant" column.
     """
     frames = []  # one DataFrame per recording, combined at the end
+
+    print("Searching in:", Path(root).resolve())
+    print("Looking for filename:", filename)
 
     # Search all subfolders of `root` for files named gazedata.gz
     for path in sorted(Path(root).rglob(filename)):
@@ -38,6 +84,15 @@ def load_gaze_data(root=PROJECT_ROOT / "RawData" / "GazeData", filename=f"Partic
         # Flatten the nested dictionaries into a flat table.
         # Nested keys get joined with dots, e.g. "data.gaze2d".
         df = pd.json_normalize(rows)
+
+        print("\n--- INPUT FILE CHECK ---")
+        print("File:", path)
+        print("Rows read:", len(rows))
+
+        df["timestamp"] = pd.to_numeric(df["timestamp"], errors="coerce")
+
+        print("First timestamp:", df["timestamp"].min())
+        print("Last timestamp:", df["timestamp"].max())
 
         # gaze2d is a list [x, y], or missing when the eyes aren't tracked
         # (blink, glasses not worn). Check which rows hold a valid 2-number list.
@@ -121,9 +176,21 @@ def save_csv(df, filename=f"Participant_{P}_GZ.csv"):
 
 # Only runs when you start this file directly, not when another script imports it
 if __name__ == "__main__":
+
     gaze = load_gaze_data()
+
+    # Assign tasks
+    gaze = assign_tasks(gaze)
+
+    # Save CSV
     out_path = save_csv(gaze)
 
-    print(gaze.groupby("participant").size())       # number of samples per participant
-    print(gaze.columns.tolist())                    # check the real column names
-    print(f"Saved {len(gaze)} rows to {out_path}")
+    # Read CSV again
+    # Read the exact CSV file that was just saved
+    saved = pd.read_csv(out_path)
+
+    # Count physical lines in the CSV
+    with open(out_path, "r", encoding="utf-8") as f:
+        physical_lines = sum(1 for _ in f)
+
+    print(f"\nSaved to: {out_path}")
