@@ -31,4 +31,7 @@ for file in csv_files:
     blink = df['blink'].value_counts()
     print(f"\n{blink}")
 
+    # highest blink
+    number_of_blinks = df["blink_number"].nunique()
+    print("Total accepted blinks:", number_of_blinks)
 

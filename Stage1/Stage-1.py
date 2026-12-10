@@ -19,9 +19,11 @@ if not csv_files:
 
 # output folder
 output_folder = r"..\Stage2-data"
+plot_output_folder = r"..\Plots"
 
 # do the folders exitst?
 os.makedirs(output_folder, exist_ok=True)
+os.makedirs(plot_output_folder, exist_ok=True)
 
 # Import and combine all CSV files into a dataframe
 dataframes = []
@@ -43,8 +45,8 @@ for file in csv_files:
     # Import current CSV
     df = pd.read_csv(file)
 
-    # Keep track of original filename
-    df["source_file"] = os.path.basename(file)
+    # Keep track of original filename - we dont really need this to be in the plots
+    # df["source_file"] = os.path.basename(file)
 
     print("\nAvailable CSV columns:")
     print(df.columns.tolist())
@@ -161,8 +163,14 @@ for file in csv_files:
 
     groups = np.cumsum(breaks)
 
+    # Initialize blink columns in the existing dataset
     blink_events = []
+
     df["blink"] = False
+    df["blink_number"] = pd.Series(pd.NA, index=df.index, dtype="Int64")
+    df["blink_duration_s"] = np.nan
+    df["start_time_s"] = np.nan
+    df["end_time_s"] = np.nan
 
     for group in np.unique(groups[candidates]):
         positions = np.where((groups == group) & candidates)[0]
@@ -177,41 +185,38 @@ for file in csv_files:
 
         # All events shorter than 30 ms or longer than 3 seconds are excluded
         if MIN_BLINK_DURATION <= duration <= MAX_BLINK_DURATION:
+            blink_number = len(blink_events) + 1
+
             blink_events.append({
-                "blink_number": len(blink_events) + 1,
+                "blink_number": blink_number,
                 "start_time_s": start_time,
                 "end_time_s": end_time,
                 "duration_s": duration
             })
 
+            # Add blink information directly to the existing dataset
             df.loc[positions, "blink"] = True
-
-    # Create blink-only dataset
-    blink_df = pd.DataFrame(
-        blink_events,
-        columns=[
-            "blink_number",
-            "start_time_s",
-            "end_time_s",
-            "duration_s"
-        ]
-    )
+            df.loc[positions, "blink_number"] = blink_number
+            df.loc[positions, "blink_duration_s"] = duration
 
     print("\nBLINK DETECTION RESULTS")
     print("-----------------------")
     print("Total candidate samples:", int(candidates.sum()))
     print("Continuous missing-data periods:", len(np.unique(groups[candidates])))
-    print("Accepted blinks:", len(blink_df))
+    print("Accepted blinks:", len(blink_events))
+
     print(
         "Rejected candidate periods:",
-        len(np.unique(groups[candidates])) - len(blink_df)
+        len(np.unique(groups[candidates])) - len(blink_events)
     )
 
-    if len(blink_df) > 0:
-        print("Mean blink duration:",
-              f"{blink_df['duration_s'].mean():.3f} seconds")
-    else:
-        print("Mean blink duration: N/A")
+    if len(blink_events) > 0:
+        blink_durations = [blink["duration_s"] for blink in blink_events]
+
+        print(
+            "Mean blink duration:",
+            f"{np.mean(blink_durations):.3f} seconds"
+        )
 
     # The interpolation step, with gaze and pupil
     # Interpolate short gaps in gaze coordinates only.
@@ -495,8 +500,9 @@ for file in csv_files:
 
     # Save blink plot
     filename = os.path.splitext(os.path.basename(file))[0]
+
     blink_plot_path = os.path.join(
-        output_folder,
+        plot_output_folder,
         f"{filename}_blink_detection.png"
     )
 
@@ -508,7 +514,10 @@ for file in csv_files:
 
     plt.show()
     plt.close(fig)
-
+    blink_plot_path = os.path.join(
+        plot_output_folder,
+        f"{filename}_blink_detection.png"
+    )
     print(f"Blink plot saved: {blink_plot_path}")
 
     # Save preprocessed data
@@ -519,19 +528,14 @@ for file in csv_files:
 
     df.to_csv(output_path, index=False)
 
-    # Save blink-only dataset
-    blink_output_path = os.path.join(
-        output_folder,
-        f"{filename}_blinks.csv"
-    )
-
-    blink_df.to_csv(blink_output_path, index=False)
-
-    print(f"Blink data saved: {blink_output_path}")
     print(f"Preprocessed data saved: {output_path}")
     print(f"Remaining samples: {len(df):,}")
 
 print("\nAll preprocessing completed!")
 print(f"Successfully processed {len(csv_files)} CSV files.")
 
-# wow 300 lines, this could be split up into seperate files
+print("First timestamp:", df["timestamp"].min())
+print("Last timestamp:", df["timestamp"].max())
+print("Recording duration:", df["timestamp"].max() - df["timestamp"].min())
+
+# wow 500 lines, this could be split up into seperate files
