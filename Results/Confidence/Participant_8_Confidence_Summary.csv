@@ -1,0 +1,3 @@
+AOI,Number of samples,Mean confidence,Median confidence,Minimum confidence,Maximum confidence,Standard deviation
+Robot,9175,0.4383,0.4343,0.0501,0.9156,0.2382
+TV,19466,0.3315,0.2712,0.05,0.934,0.2375
