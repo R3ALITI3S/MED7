@@ -174,6 +174,7 @@ def save_csv(df, filename=f"Participant_{P}_GZ.csv"):
 
 
 # Only runs when you start this file directly, not when another script imports it
+
 if __name__ == "__main__":
 
     gaze = load_gaze_data()
@@ -181,11 +182,22 @@ if __name__ == "__main__":
     # Assign tasks
     gaze = assign_tasks(gaze)
 
+    # --- ORIGINAL DATA CHECK (BEFORE CSV CONVERSION) ---
+    print("\n========== ORIGINAL DATA SUMMARY ==========")
+
+    print("Total number of data points (rows):", len(gaze))
+    print("Total number of features (columns):", len(gaze.columns))
+
+    print("\nOriginal features:")
+    for col in gaze.columns:
+        print("-", col)
+
+    print("===========================================\n")
+
     # Save CSV
     out_path = save_csv(gaze)
 
     # Read CSV again
-    # Read the exact CSV file that was just saved
     saved = pd.read_csv(out_path)
 
     # Count physical lines in the CSV
