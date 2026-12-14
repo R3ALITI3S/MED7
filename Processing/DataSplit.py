@@ -21,56 +21,69 @@ def load_all_labeled(root: Path = PROCESSED_DIR) -> pd.DataFrame:
         # so index [1] gives us '1'.
         if "Participant" not in df.columns:
             df["Participant"] = f.stem.split("_")[1]
-            dfs.append(df)
+
+        dfs.append(df)
 
     print(f"Loaded {len(files)} participants, {sum(map(len, dfs))} rows total")
     # Combine all separate dataframes into one large dataframe
     return pd.concat(dfs, ignore_index=True)
 
+
 def make_train_val_test_split(
-        df: pd.DataFrame,
-        group_col: str = "Participant",
-        val_frac: float = 0.18,
-        test_frac: float = 0.18,
-        seed: int = 42,
+    df: pd.DataFrame,
+    group_col: str = "Participant",
+    val_frac: float = 0.2,
+    test_frac: float = 0.2,
+    seed: int = 42,
 ):
     """
-        Split participants into train/val/test sets.
-        Splitting is done by Participant ID to prevent data leakage between sets.
-        """
-    # Get a list of unique participant IDs and shuffle them using a fixed seed
-    # so the split is random but reproducible every time you run the script.
+    Split participants into train/val/test sets.
+
+    Splitting is performed by Participant ID to prevent
+    data leakage between sets.
+    """
+
+    # Get unique participant IDs
     parts = np.array(sorted(df[group_col].unique()))
+
+    # Shuffle participants reproducibly
     rng = np.random.default_rng(seed)
     rng.shuffle(parts)
 
-    # Calculate how many participants go into each split (minimum 1)
+    # Calculate number of participants in each split
     n = len(parts)
+
+    if val_frac <= 0 or test_frac <= 0 or val_frac + test_frac >= 1:
+        raise ValueError("Invalid validation/test fractions.")
+
     n_test = max(1, round(n * test_frac))
     n_val = max(1, round(n * val_frac))
 
-    # Slice the shuffled array into test, val, and train groups
-    test_p = parts[:n_test]
-    val_p = parts[n_test:n_test+n_val]
-    train_p = parts[n_test+n_val:]
+    if n_test + n_val >= n:
+        raise ValueError("Not enough participants for all three splits.")
 
-    def take (ps):
-        """Helper function to return all rows belonging to the given participant IDs."""
+    # Split participants
+    test_p = parts[:n_test]
+    val_p = parts[n_test:n_test + n_val]
+    train_p = parts[n_test + n_val:]
+
+    # Return all rows belonging to selected participants
+    def take(ps):
         return df[df[group_col].isin(ps)].copy()
 
-    # Return the actual DataFrames, plus a dictionary showing which participants went where
     return (
         take(train_p),
         take(val_p),
         take(test_p),
-     {
+        {
             "train": train_p.tolist(),
             "val": val_p.tolist(),
-            "test": test_p.tolist()
+            "test": test_p.tolist(),
         },
     )
 
-def get_folds(df: pd.DataFrame, group_col: str = "participant",
+
+def get_folds(df: pd.DataFrame, group_col: str = "Participant",
               method: str = "gkf", n_splits: int = 5):
     """Generate cross-validation folds based on participant groups."""
     groups = df[group_col].to_numpy()
@@ -97,12 +110,21 @@ if __name__ == "__main__":
     # Used for tuning the model and testing it on unseen participants without touching the Val/Test sets.
     # We cap n_splits at 5 (or the number of participants, if fewer than 5).
     print("\n--- Train Set Folds (for Cross-Validation) ---")
-    folds = get_folds(train, method="gkf", n_splits=min(5, train["participant"].nunique()))
+    folds = get_folds(
+        train,
+        group_col="Participant",
+        method="gkf",
+        n_splits=min(5, train["Participant"].nunique())
+    )
     for i, (tr, va) in enumerate(folds):
         print(f"    Fold{i}: {len(tr)} train rows, {len(va)} val rows")
 
     # 4. (Optional) Global LOSO
     # Creates one fold per participant in the ENTIRE dataset.
     # Useful if you later want to report an overall "Leave-One-Subject-Out" score.
-    loso = get_folds(df, method="loso")
+    loso = get_folds(
+        df,
+        group_col="Participant",
+        method="loso"
+    )
     print(f"LOSO folds: {len(loso)}")
