@@ -2,6 +2,7 @@
 import csv
 import json
 import math
+import pandas as pd
 from collections import Counter
 from pathlib import Path
 from statistics import mean, median, stdev
@@ -24,16 +25,18 @@ IMAGE_SIZE = 1920
 CONFIDENCE = 0.05
 DEVICE = 0 if torch.cuda.is_available() else "cpu"
 
-PARTICIPANT = 8
+PARTICIPANT = 13
 
 
-#File Path setup, so everyone can access files without any change needed.
+# File paths
 BASE_DIR = Path(__file__).resolve().parent.parent
-
+STAGE3_DIR = BASE_DIR / "Stage 3"
 MODEL_PATH = BASE_DIR / "runs" / "detect" / "train" / "weights" / "best.pt"
-VIDEO_PATH = BASE_DIR / "YOLO" /"Videos" / f"Participant_{PARTICIPANT}.mp4"
-GAZE_PATH = BASE_DIR / "RawData" / "GazeData" / f"Participant_{PARTICIPANT}_GZ"
-OUTPUT_PATH = BASE_DIR / "Results" / "AOI" / f"Participant_{PARTICIPANT}_AOI.csv"
+VIDEO_PATH = STAGE3_DIR / "Videos" / f"Participant_{PARTICIPANT}.mp4"
+GAZE_PATH = BASE_DIR / "Stage2-data" / f"Participant_{PARTICIPANT}_GZ_preprocessed.csv"
+OUTPUT_PATH = STAGE3_DIR / "AOI" / f"Participant_{PARTICIPANT}_AOI.csv"
+DATASET_PATH = STAGE3_DIR / "Stage3Data" / f"Participant_{PARTICIPANT}_GZ_AOI.csv"
+
 
 # Synchronization offset in seconds
 GAZE_OFFSET_SECONDS = 0.0
@@ -49,24 +52,20 @@ def number(value):
         and math.isfinite(value)
     )
 
-# Load recorded gaze data
+# Load preprocessed gaze data
 def load_gaze_data(path):
+
+    df = pd.read_csv(path)
+
     samples = []
-    with path.open(encoding="utf-8") as file:
 
-        for line in file:
+    for row in df.itertuples(index=False):
 
-            if not line.strip():
-                continue
+        samples.append({
+            "timestamp": row.timestamp,
+            "gaze2d": [row.gaze2d_x, row.gaze2d_y]
+        })
 
-            sample = json.loads(line)
-
-            if sample.get("type") == "gaze":
-
-                samples.append({
-                    "timestamp": sample.get("timestamp"),
-                    "gaze2d": (sample.get("data") or {}).get("gaze2d")
-                })
     return samples
 
 # Extract valid gaze coordinates
@@ -89,7 +88,7 @@ def map_gaze(sample, boxes, width, height):
     gx, gy = gaze_coordinates(sample)
 
     if gx is None or not (0 <= gx < 1 and 0 <= gy < 1):
-        return "invalid", None, None, None
+        return "invalid", None, None, None, None
 
     # Convert normalized coordinates to pixels
     px = gx * width
@@ -108,9 +107,60 @@ def map_gaze(sample, boxes, width, height):
 
         best = max(matches, key=lambda b: b[5])
 
-        return best[4], px, py, best[5]
+        return best[4], px, py, best[5], best[:4]
 
-    return "none", px, py, None
+    return "none", px, py, None, None
+
+# Calculate continuous dwell duration for each gaze sample
+def calculate_sample_dwells(rows):
+
+    dwell_id = 0
+    dwell_duration = 0.0
+    previous_aoi = None
+    previous_timestamp = None
+
+    for row in rows:
+
+        aoi = row["aoi_id"]
+        timestamp = row["timestamp"]
+
+        row["dwell_id"] = None
+        row["dwell_duration"] = None
+
+        # Reset dwell if gaze is outside a detected AOI
+        if aoi not in ("Robot", "TV") or not number(timestamp):
+
+            previous_aoi = None
+            previous_timestamp = None
+            dwell_duration = 0.0
+
+            continue
+
+        # Calculate time since the previous sample
+        dt = (
+            timestamp - previous_timestamp
+            if previous_timestamp is not None else 0.0
+        )
+
+        # Start a new dwell if the AOI changes
+        # or the time gap is too large
+        if aoi != previous_aoi or not 0 < dt <= 0.1:
+
+            dwell_id += 1
+            dwell_duration = 0.0
+
+        else:
+
+            dwell_duration += dt
+
+        # Store dwell information
+        row["dwell_id"] = dwell_id
+        row["dwell_duration"] = round(dwell_duration, 6)
+
+        previous_aoi = aoi
+        previous_timestamp = timestamp
+
+    return rows
 
 # Calculate continuous Robot and TV dwell intervals.
 def calculate_dwells(rows, window_start, window_end):
@@ -352,8 +402,8 @@ def export_dataset(rows, duration, partial=False):
         return
 
     output = (
-        BASE_DIR / "Results" / "Dataset" /
-        f"Participant_{PARTICIPANT}.csv"
+            STAGE3_DIR / "Windows"/
+            f"Participant_{PARTICIPANT}_Windows.csv"
     )
     # Keep incomplete processing results separate from complete exports.
     if partial:
@@ -371,6 +421,64 @@ def export_dataset(rows, duration, partial=False):
         writer.writerows(windows)
     print(f"Saved {len(windows)} windows to {output}")
     print(f"Total features and metadata columns: {len(windows[0])}")
+
+# Combine Stage 2 data with Stage 3 features
+def export_combined_dataset(rows, partial=False):
+
+    # Calculate dwell for each gaze sample
+    calculate_sample_dwells(rows)
+
+    # Load Stage 2 data
+    stage2_df = pd.read_csv(GAZE_PATH)
+
+    # Convert Stage 3 data into a DataFrame
+    stage3_df = pd.DataFrame(rows)
+
+    # Check that both datasets contain the same number of samples
+    if len(stage2_df) != len(stage3_df):
+        raise ValueError("Stage 2 and Stage 3 sample counts do not match")
+
+    # Check that timestamps and sample indices match
+    if stage3_df["sample_index"].astype(int).tolist() != list(range(len(stage2_df))):
+        raise ValueError("Sample indices do not match")
+
+    if not all(
+        math.isclose(a, b, rel_tol=0, abs_tol=0.000001)
+        for a, b in zip(stage2_df["timestamp"], stage3_df["timestamp"])
+    ):
+        raise ValueError("Stage 2 and Stage 3 timestamps do not match")
+
+    # Select the new Stage 3 features
+    features = [
+        "aoi_id",
+        "confidence",
+        "aoi_x1",
+        "aoi_y1",
+        "aoi_x2",
+        "aoi_y2",
+        "dwell_id",
+        "dwell_duration"
+    ]
+
+    # Combine the datasets column by column
+    combined_df = pd.concat(
+        [stage2_df, stage3_df[features]],
+        axis=1
+    )
+
+    # Determine output path
+    output = DATASET_PATH
+
+    if partial:
+        output = output.with_name(output.stem + "_partial.csv")
+
+    # Save the combined dataset
+    output.parent.mkdir(parents=True, exist_ok=True)
+    combined_df.to_csv(output, index=False)
+
+    print(f"Saved combined dataset to {output}")
+    print(f"Total samples: {len(combined_df)}")
+    print(f"Total columns: {len(combined_df.columns)}")
 
 # Use cached AOI data or run YOLO on the video and save the results.
 def main():
@@ -399,6 +507,7 @@ def main():
             default=0.0
         )
 
+        export_combined_dataset(rows)
         export_dataset(rows, duration)
 
         return
@@ -412,6 +521,8 @@ def main():
     samples = load_gaze_data(GAZE_PATH)
 
     print(f"Total gaze samples: {len(samples)}")
+
+
 
     # Load YOLO model
     model = YOLO(MODEL_PATH)
@@ -454,7 +565,11 @@ def main():
             "frame_index": None,
             "frame_timestamp": None,
             "aoi_id": "unmatched",
-            "confidence": None
+            "confidence": None,
+            "aoi_x1": None,
+            "aoi_y1": None,
+            "aoi_x2": None,
+            "aoi_y2": None
         })
     pointer = 0
     # Skip gaze samples occurring before the video starts
@@ -498,7 +613,7 @@ def main():
                 if t < start:
                     continue
                 # Determine which AOI contains the gaze point
-                aoi, px, py, confidence = map_gaze(
+                aoi, px, py, confidence, bbox = map_gaze(
                     samples[i],
                     boxes,
                     width,
@@ -509,9 +624,13 @@ def main():
                     frame_index=frame_index,
                     frame_timestamp=start,
                     aoi_id=aoi,
-                    confidence=confidence
+                    confidence=confidence,
+                    aoi_x1=bbox[0] if bbox is not None else None,
+                    aoi_y1=bbox[1] if bbox is not None else None,
+                    aoi_x2=bbox[2] if bbox is not None else None,
+                    aoi_y2=bbox[3] if bbox is not None else None
                 )
-                current = aoi
+
                 # Draw the gaze point
                 if SHOW_VIDEO and px is not None:
                     cv2.circle(
@@ -572,7 +691,11 @@ def main():
             "frame_index",
             "frame_timestamp",
             "aoi_id",
-            "confidence"
+            "confidence",
+            "aoi_x1",
+            "aoi_y1",
+            "aoi_x2",
+            "aoi_y2"
         ]
         # Export classified gaze data
         with output.open(
@@ -596,6 +719,9 @@ def main():
         )
         print("=" * 60)
     partial = stopped or frame_index < total
+
+    export_combined_dataset(rows, partial=partial)
+
     export_dataset(
         rows,
         frame_index / fps,
