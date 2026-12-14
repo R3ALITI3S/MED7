@@ -7,7 +7,10 @@ from sklearn.metrics import classification_report
 from sklearn.metrics import confusion_matrix
 from sklearn.metrics import f1_score
 from Processing.DataSplit import load_all_labeled, get_folds #Loads the file DataSplit.py
+from sklearn.metrics import roc_auc_score
 
+# Load all participant data from the preprocessing directory
+df = load_all_labeled()
 
 # Replace with the final Stage 5 feature set.
 feature_columns = [
@@ -45,7 +48,8 @@ groups = df["Participant"].to_numpy()
 folds = get_folds(df, group_col="Participant", method="loso")
 
 scores = []  # will hold one accuracy score per held-out participant
-f1_scores = []
+f1_macro_scores = []
+roc_auc_scores = []
 
 # A single Random Forest, this is intentionally kept simple for the baseline, since the goal here is a fast, interpretable model we can read feature importances out of, not maximum accuracy.
 # SimpleImputer fills missing values (median) before the forest sees them.
@@ -60,6 +64,8 @@ rf_pipeline = make_pipeline(
     )
 )
 
+feature_importances = []
+
 # Loop over every fold (every participant held out in turn),
 # train fresh on everyone else, and evaluate purely on the one held-out participant.
 for train_idx, test_idx in folds:
@@ -68,7 +74,28 @@ for train_idx, test_idx in folds:
 
     rf_pipeline.fit(X_train, y_train)
 
+    rf = rf_pipeline.named_steps["randomforestclassifier"]
+
+    feature_importances.append(
+        rf.feature_importances_
+    )
+
     y_pred = rf_pipeline.predict(X_test)
+
+    # Calculate ROC-AUC for binary classification
+    # Only possible when both classes are present in the test fold
+
+    if len(np.unique(y_test)) == 2 and len(rf_pipeline.classes_) == 2:
+        y_prob = rf_pipeline.predict_proba(X_test)[:, 1]
+
+        roc_auc = roc_auc_score(
+            y_test == rf_pipeline.classes_[1],
+            y_prob
+        )
+
+        roc_auc_scores.append(roc_auc)
+
+        print(f"Fold ROC-AUC: {roc_auc:.3f}")
 
     # Precision/recall/F1 per class,
     # so we can see if the model is weaker on one attention category (e.g. "neither") than the others.
@@ -83,16 +110,15 @@ for train_idx, test_idx in folds:
     print("Confusion matrix:")
     print(cm)
 
-    f1_scores.append(
+    f1_macro_scores.append(
         f1_score(
             y_test,
             y_pred,
-            average="weighted"
+            average="macro",
+            zero_division=0
         )
     )
-
-    print(f"Fold weighted F1: {f1_scores[-1]:.3f}")
-
+    print(f"Fold Macro-F1: {f1_macro_scores[-1]:.3f}")
 # Pull the actual RandomForestClassifier back out of the pipeline so we can inspect its feature importances.
 # Because rf_pipeline is trained again for each LOSO fold,
 # the feature importances below correspond only to the
@@ -101,18 +127,23 @@ rf = rf_pipeline.named_steps["randomforestclassifier"]
 
 importance = pd.DataFrame({
     "feature": feature_columns,
-    "importance": rf.feature_importances_
+    "importance": np.mean(feature_importances, axis=0)
 }).sort_values(
     by="importance",
     ascending=False
 )
 
-print("\nFeature importance:")
+print("\nMean feature importance across LOSO folds:")
 print(importance)
 
 # Overall generalization performance: mean tells us how well the model does on average across unseen participants;
 # std tells us how consistent that is a high std means it does great on some people and poorly on others, worth investigating further.
 print(f"\nMean LOSO accuracy: {np.mean(scores):.3f}")
 print(f"Std LOSO accuracy: {np.std(scores):.3f}")
-print(f"\nMean LOSO weighted F1: {np.mean(f1_scores):.3f}")
-print(f"Std LOSO weighted F1: {np.std(f1_scores):.3f}")
+print(f"\nMean LOSO Macro-F1: {np.mean(f1_macro_scores):.3f}")
+print(f"Std LOSO Macro-F1: {np.std(f1_macro_scores):.3f}")
+if roc_auc_scores:
+    print(f"\nMean LOSO ROC-AUC: {np.mean(roc_auc_scores):.3f}")
+    print(f"Std LOSO ROC-AUC: {np.std(roc_auc_scores):.3f}")
+else:
+    print("\nROC-AUC could not be calculated for any fold.")
