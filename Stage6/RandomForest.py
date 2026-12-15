@@ -124,18 +124,32 @@ for train_idx, test_idx in folds:
 # Because rf_pipeline is trained again for each LOSO fold,
 # the feature importances below correspond only to the
 # final fold processed in the loop.
-rf = rf_pipeline.named_steps["randomforestclassifier"]
+# LOSO above was only for evaluating generalization to unseen participants.
+# For the actual deployed/live model, refit on the FULL dataset (all participants).
+final_pipeline = make_pipeline(
+    SimpleImputer(strategy="median"),
+    RandomForestClassifier(
+        n_estimators=200,
+        max_depth=10,
+        random_state=42,
+        class_weight="balanced"
+    )
+)
+final_pipeline.fit(X, y)
+
+rf = final_pipeline.named_steps["randomforestclassifier"]
 
 importance = pd.DataFrame({
     "feature": feature_columns,
     "importance": np.mean(feature_importances, axis=0)
-}).sort_values(
-    by="importance",
-    ascending=False
-)
+}).sort_values(by="importance", ascending=False)
 
 print("\nMean feature importance across LOSO folds:")
 print(importance)
+
+# Save the FULL pipeline (imputer + model), not just the bare classifier —
+# your live script will need to apply the same median-imputation at inference time.
+joblib.dump(final_pipeline, "random_forest_model.joblib")
 
 # Overall generalization performance: mean tells us how well the model does on average across unseen participants;
 # std tells us how consistent that is a high std means it does great on some people and poorly on others, worth investigating further.
@@ -148,6 +162,3 @@ if roc_auc_scores:
     print(f"Std LOSO ROC-AUC: {np.std(roc_auc_scores):.3f}")
 else:
     print("\nROC-AUC could not be calculated for any fold.")
-
-# save the model to a file
-joblib.dump(rf, 'random_forest_model.joblib')
