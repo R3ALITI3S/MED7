@@ -18,14 +18,14 @@ WINDOW_OVERLAP = 0.5 #Overlap in procentage.
 MIN_VALID_RATIO = 0.5 #Minimum usable gaze fraction for AOI and dwell features
 
 #True processes the video, False reuses the saved AOI.CSV
-RUN_YOLO = True
+RUN_YOLO = False
 
 # Configuration
 IMAGE_SIZE = 1920
 CONFIDENCE = 0.05
 DEVICE = 0 if torch.cuda.is_available() else "cpu"
 
-PARTICIPANT = 13
+PARTICIPANT =
 
 
 # File paths
@@ -236,7 +236,8 @@ def calculate_dwells(rows, window_start, window_end):
     return dwells
 
 
-def calculate_dwell_features(dwells):
+
+def calculate_dwell_features(dwells, window_duration):
     """Extract dwell durations and statistics for each AOI."""
     features = {}
 
@@ -251,17 +252,20 @@ def calculate_dwell_features(dwells):
 
         total_dwell = sum(durations)
 
-        # Store individual dwell durations as a list in the CSV.
-        # Also store the total and average dwell duration.
+        # Calculate the proportion of time spent within the AOI
+        dwell_ratio = total_dwell / window_duration
+
         features.update({
             f"{prefix}_dwell_durations": json.dumps(
                 [round(d, 4) for d in durations]
             ),
             f"{prefix}_total_dwell": round(total_dwell, 4),
-            f"{prefix}_mean_dwell": round(mean(durations), 4) if durations else 0
+            f"{prefix}_mean_dwell": round(mean(durations), 4) if durations else 0,
+            f"{prefix}_dwell_ratio": round(dwell_ratio, 4)
         })
 
     return features
+
 
 def calculate_confidence_features(rows):
     """Extract gaze-associated YOLO confidence statistics for each AOI."""
@@ -365,7 +369,7 @@ def create_sliding_windows(rows, duration):
         dwells = calculate_dwells(dwell_samples, start, end)
 
         # Extract dwell and confidence features
-        dwell_features = calculate_dwell_features(dwells)
+        dwell_features = calculate_dwell_features(dwells, end - start)
         confidence_features = calculate_confidence_features(window_samples)
 
         # Mark dwell statistics as missing when gaze validity is insufficient
