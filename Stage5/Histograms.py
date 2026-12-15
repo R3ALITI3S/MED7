@@ -4,7 +4,7 @@ import matplotlib.pyplot as plt
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-PROCESSED_DIR = PROJECT_ROOT / "Stage5" / "Stage5Data"
+PROCESSED_DIR = PROJECT_ROOT / "Stage5" / "FeatureDrop"
 
 
 def load_all_labeled(root: Path = PROCESSED_DIR) -> pd.DataFrame:

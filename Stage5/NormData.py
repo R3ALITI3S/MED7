@@ -5,7 +5,7 @@ from sklearn.preprocessing import PowerTransformer, StandardScaler
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
-INPUT_DIR = PROJECT_ROOT / "Stage2-data"
+INPUT_DIR = PROJECT_ROOT / "Stage 3" / "Stage3Data"
 OUTPUT_DIR = PROJECT_ROOT / "Stage5" / "Stage5Data"
 
 
