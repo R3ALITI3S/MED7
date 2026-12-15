@@ -8,6 +8,7 @@ from sklearn.metrics import confusion_matrix
 from sklearn.metrics import f1_score
 from Processing.DataSplit import load_all_labeled, get_folds #Loads the file DataSplit.py
 from sklearn.metrics import roc_auc_score
+import joblib
 
 # Load all participant data from the preprocessing directory
 df = load_all_labeled()
@@ -147,3 +148,6 @@ if roc_auc_scores:
     print(f"Std LOSO ROC-AUC: {np.std(roc_auc_scores):.3f}")
 else:
     print("\nROC-AUC could not be calculated for any fold.")
+
+# save the model to a file
+joblib.dump(rf, 'random_forest_model.joblib')
