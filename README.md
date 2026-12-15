@@ -95,38 +95,26 @@ Before running this script, update `HOSTNAME` and the attention-classifier model
 
 ```python
 HOSTNAME = "192.168.0.150"
-reg = joblib.load("CHANGE THE NAME TO THE MODEL OUTPUT HERE")
+reg = joblib.load("CHANGE THE NAME TO THE MODEL OUTPUT HERE") - this one is getting updates
 ```
 
 Press `Q` to close the visualization.
 
 ### Run YOLO prediction or tracking
-
-The scripts in `YOLO/` contain examples for loading a model, predicting on a source, or tracking objects:
-
-```bash
-python YOLO/Predict.py
-python YOLO/Track.py
-```
-
 Update the model and source paths in these scripts before use. `YOLO/YOLOForGlasses.py` provides an integration-focused live YOLO example.
 
 ### Prepare YOLO data
 
 Use the utility scripts in `YOLO/Datapros/`:
-
 - `VidToFrame.py` extracts frames from video.
 - `Datalabel.py` assists with label conversion or preparation.
 - `DatasetSplitter.py` splits frames and annotations into dataset partitions.
 
 ### Analyze gaze data
-
 The `Processing/` directory contains data loading and cleanup utilities. `Processing/saccade_detection.py` calculates gaze velocity and adaptive saccade thresholds, groups candidate events, and reports amplitude and acceleration values.
 
 ## Configuration
-
 The repository contains several machine-specific values that may need updating:
-
 - Tobii Glasses 3 IP address or hostname
 - Paths to YOLO weights
 - Video and image input paths
@@ -138,12 +126,11 @@ Review scripts before running them, especially the Stage 8 proof-of-concept and 
 
 ## Data
 
-Participant data is organized into raw gaze folders, processed CSV files, and stage-specific data directories. Example recording directories use numeric participant IDs. Files should not be assumed to contain anonymized data; follow the applicable research ethics and participant consent requirements before sharing outputs.
+Participant data is organized into raw gaze folders, processed CSV files, and stage-specific data directories. Example recording directories use numeric participant IDs.
 
 ## Training results
 
 The repository includes YOLO training artifacts under `runs/detect/train/`, including:
-
 - Metrics curves and confusion matrices
 - Example training and validation batches
 - `weights/best.pt` and `weights/last.pt`
@@ -151,7 +138,6 @@ The repository includes YOLO training artifacts under `runs/detect/train/`, incl
 A separate `YOLO/yolo26n.pt` and segmentation weights are also stored in the repository.
 
 ## Current limitations
-
 - There is no consolidated dependency manifest or environment lock file.
 - Several scripts contain hard-coded local paths or placeholder model names.
 - Dataset preprocessing scripts may require participant-specific column definitions and file layouts.
@@ -159,5 +145,4 @@ A separate `YOLO/yolo26n.pt` and segmentation weights are also stored in the rep
 - Generated research data and trained weights are stored in this repository and may require substantial local storage.
 
 ## Branch context
-
 This README describes the `Stage-8` branch. Other branches contain earlier stages or experiments, including preprocessing, blink detection, saccade detection, clustering, random-forest and SVM experiments, and separate YOLO implementations.
