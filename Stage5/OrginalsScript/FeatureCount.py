@@ -3,7 +3,7 @@ import pandas as pd
 from pathlib import Path
 
 # Define project directories relative to this script's location
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
+PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 PROCESSED_DIR = PROJECT_ROOT / "Stage 3" / "Stage3Data"
 
 

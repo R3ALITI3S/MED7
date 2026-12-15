@@ -25,7 +25,7 @@ IMAGE_SIZE = 1920
 CONFIDENCE = 0.05
 DEVICE = 0 if torch.cuda.is_available() else "cpu"
 
-PARTICIPANT =
+PARTICIPANT = 12
 
 
 # File paths
