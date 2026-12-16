@@ -15,7 +15,6 @@ There is probably one better way for doing this.
 '''
 
 # connect to the glasses
-
 HOSTNAME = "192.168.0.150" #new http://192.168.0.150/ # old 192.168.75.51
 
 # YOLO configuration
@@ -27,12 +26,13 @@ DEVICE = 0 if torch.cuda.is_available() else "cpu"
 
 print("Loading custom YOLO segmentation model...")
 
-# load the saved Attention Classifier model
-reg = joblib.load('CHANGE THE NAME TO THE MODEL OUTPUT HERE')
-
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 MODEL_PATH = BASE_DIR / "runs" / "detect" / "train" / "weights" / "best.pt"
+ACMODEL_PATH = BASE_DIR / "stage6" / "random_forest_model.joblib"
+
+# load the saved Attention Classifier model
+reg = joblib.load(ACMODEL_PATH)
 
 if not MODEL_PATH.exists():
     raise FileNotFoundError(f"YOLO model weights not found: {MODEL_PATH}")
@@ -43,7 +43,7 @@ model = YOLO(MODEL_PATH)
 print("Model loaded successfully! ;)")
 print(f"Model path: {MODEL_PATH}")
 print(f"Device: {DEVICE}")
-print(f"Classificaton model loaded: {reg}")
+print(f"Classificaton model loaded: {ACMODEL_PATH}")
 
 
 
