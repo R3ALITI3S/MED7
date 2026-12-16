@@ -104,8 +104,14 @@ def extract_features(samples, start, end, window):
                 f[key] = np.nan
     if usable.empty:
         for key in list(f):
-            if not key.startswith(('blink_','pupil_','max_pupil','robot_visit','tv_visit')):
+            if not key.startswith(('blink_', 'pupil_', 'max_pupil', 'robot_visit', 'tv_visit')):
                 f[key] = np.nan
+
+    # Determine the dominant task within the sliding window
+    tasks = w["task"].dropna().value_counts()
+
+    f["task"] = tasks.index[0] if not tasks.empty else "unknown"
+
     return f
 
 
