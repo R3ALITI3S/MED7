@@ -146,3 +146,5 @@ A separate `YOLO/yolo26n.pt` and segmentation weights are also stored in the rep
 
 ## Branch context
 This README describes the `Stage-8` branch. Other branches contain earlier stages or experiments, including preprocessing, blink detection, saccade detection, clustering, random-forest and SVM experiments, and separate YOLO implementations.
+
+[![Architecture diagram of r3aliti3s/med7](https://gitdiagram.com/r3aliti3s/med7/diagram.png)](https://gitdiagram.com/r3aliti3s/med7?utm_source=readme&utm_medium=picture)
