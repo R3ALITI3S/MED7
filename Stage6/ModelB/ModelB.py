@@ -13,11 +13,43 @@ from sklearn.dummy import DummyClassifier
 import matplotlib.pyplot as plt
 import seaborn as sns
 
+(PROJECT_ROOT / "Stage6" / "ModelB").mkdir(parents=True, exist_ok=True)
+
 # Load all participant data from the preprocessing directory
 df = load_all_labeled()
 
-# Replace with the final Stage 5 feature set.
+# Maps each task phase to the AOI the participant was supposed to focus on.
+# "Introduction" has no defined focus, so it maps to None and gets excluded below.
+TASK_TO_AOI = {
+    "Introduction": None,
+    "Explain Topic 1": "Robot",
+    "Explain Topic 2": "Robot",
+    "Correct in Neo4J": "TV",
+    "Correct in Neo4J again": "TV",
+}
+
+df["expected_aoi"] = df["task"].map(TASK_TO_AOI)
+
+unmapped = df.loc[~df["task"].isin(TASK_TO_AOI.keys()), "task"].unique()
+if len(unmapped) > 0:
+    print(f"WARNING: unmapped task values found, dropping their rows: {unmapped}")
+
+df = df[df["expected_aoi"].notna()].copy()
+
+# Task-relevant = they were looking at the AOI the current task phase called for.
+df["task_relevance"] = np.where(
+    df["dominant_aoi"] == df["expected_aoi"],
+    "Relevant",
+    "Irrelevant"
+)
+
+
 feature_columns = [
+    # AOI
+    "robot_dwell_ratio",
+    "robot_ratio",
+    "tv_ratio",
+
     #Fixation
     "fixation_count",
     "mean_fixation_duration",
@@ -41,8 +73,8 @@ feature_columns = [
     "pupil_slope"
 ]
 #Model A
-LABEL_COL = "dominant_aoi"
-df = df[df["dominant_aoi"].isin(["Robot", "TV", "none"])].copy()
+LABEL_COL = "task_relevance"
+CLASS_LABELS = ["Relevant", "Irrelevant"]
 
 # Build the feature matrix (X), the target labels (y), and the participant ID for each row (groups)
 # groups is what lets us split by participant rather than randomly, further down.
@@ -92,7 +124,7 @@ for train_idx, test_idx in folds:
 
     dummy_pred = dummy.predict(X_test)
     dummy_scores.append(dummy.score(X_test, y_test))
-    dummy_f1_scores.append(f1_score(y_test, dummy_pred, average="macro", labels=["Robot", "TV", "none"], zero_division=0))
+    dummy_f1_scores.append(f1_score(y_test, dummy_pred, average="macro", labels=["Relevant", "Irrelevant"], zero_division=0))
     rf_pipeline.fit(X_train, y_train)
 
     rf = rf_pipeline.named_steps["randomforestclassifier"]
@@ -138,6 +170,7 @@ for train_idx, test_idx in folds:
         f1_score(
             y_test,
             y_pred,
+            labels=CLASS_LABELS,
             average="macro",
             zero_division=0
         )
@@ -145,7 +178,7 @@ for train_idx, test_idx in folds:
     print(f"Fold Macro-F1: {f1_macro_scores[-1]:.3f}")
 
 #Confusion matrix for each AOI
-class_labels = ["Robot", "TV", "none"]
+class_labels = CLASS_LABELS
 cm_total = confusion_matrix(all_y_trues, all_y_preds, labels=class_labels)
 cm_normalized = confusion_matrix(all_y_trues, all_y_preds, labels=class_labels, normalize="true")
 
@@ -153,18 +186,18 @@ plt.figure(figsize=(7, 5))
 sns.heatmap(cm_total, annot=True, fmt="d", cmap="Blues", xticklabels=class_labels, yticklabels=class_labels)
 plt.xlabel("Predicted AOI")
 plt.ylabel("Actual AOI")
-plt.title("Random Forest - LOSO Confusion Matrix")
+plt.title("Model B (Task Relevance) - LOSO Confusion Matrix")
 plt.tight_layout()
-plt.savefig(PROJECT_ROOT / "Stage6" / "LOSO_Confusion_Matrix.png", dpi=300, bbox_inches="tight")
+plt.savefig(PROJECT_ROOT / "Stage6" / "ModelB" / "LOSO_Confusion_Matrix.png", dpi=300, bbox_inches="tight")
 plt.show()
 
 plt.figure(figsize=(7, 5))
 sns.heatmap(cm_normalized, annot=True, fmt=".2f", cmap="Blues", vmin=0, vmax=1, xticklabels=class_labels, yticklabels=class_labels)
 plt.xlabel("Predicted AOI")
 plt.ylabel("Actual AOI")
-plt.title("Random Forest - Normalized LOSO Confusion Matrix")
+plt.title("ModelB (Task Relevance) - Normalized LOSO Confusion Matrix")
 plt.tight_layout()
-plt.savefig(PROJECT_ROOT / "Stage6" / "LOSO_Normalized_Confusion_Matrix.png", dpi=300, bbox_inches="tight")
+plt.savefig(PROJECT_ROOT / "Stage6" / "ModelB" / "LOSO_Normalized_Confusion_Matrix.png", dpi=300, bbox_inches="tight")
 plt.show()
 
 #Accuracy and f1-plots
@@ -175,13 +208,13 @@ ax.bar(x - width / 2, scores, width, label="Accuracy", color="steelblue")
 ax.bar(x + width / 2, f1_macro_scores, width, label="Macro-F1", color="darkorange")
 ax.set_xlabel("Participant")
 ax.set_ylabel("Score")
-ax.set_title("Random Forest - LOSO Performance per Participant")
+ax.set_title("ModelB (Task Relevance) - LOSO Performance per Participant")
 ax.set_xticks(x)
 ax.set_xticklabels(participant_ids)
 ax.set_ylim(0, 1)
 ax.legend()
 plt.tight_layout()
-plt.savefig(PROJECT_ROOT / "Stage6" / "LOSO_Performance.png", dpi=300, bbox_inches="tight")
+plt.savefig(PROJECT_ROOT / "Stage6" / "ModelB" / "LOSO_Performance.png", dpi=300, bbox_inches="tight")
 plt.show()
 
 # LOSO above was only for evaluating generalization to unseen participants.
@@ -209,7 +242,7 @@ print(importance)
 
 # Save the FULL pipeline (imputer + model), not just the bare classifier —
 # your live script will need to apply the same median-imputation at inference time.
-joblib.dump(final_pipeline, "random_forest_model.joblib")
+joblib.dump(final_pipeline, PROJECT_ROOT / "Stage6" / "ModelB" / "random_forest_model_b.joblib")
 
 # Overall generalization performance: mean tells us how well the model does on average across unseen participants;
 # std tells us how consistent that is a high std means it does great on some people and poorly on others, worth investigating further.
@@ -245,6 +278,6 @@ ax.set_ylim(0, 1)
 ax.legend()
 ax.grid(axis="y", linestyle="--", alpha=0.3)
 plt.tight_layout()
-output_path = PROJECT_ROOT / "Stage6" / "RF_vs_Dummy.png"
+output_path = PROJECT_ROOT / "Stage6" / "ModelB" / "RF_vs_Dummy.png"
 plt.savefig(output_path, dpi=300, bbox_inches="tight")
 plt.show()
