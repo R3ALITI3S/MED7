@@ -4,12 +4,12 @@ import numpy as np
 from sklearn.model_selection import GroupKFold, LeaveOneGroupOut, train_test_split
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-PROCESSED_DIR = PROJECT_ROOT / "ProcessedData"
+PROCESSED_DIR = PROJECT_ROOT / "Stage5/NewStage5Data"
 
 def load_all_labeled(root: Path = PROCESSED_DIR) -> pd.DataFrame:
     """Load all participant CSVs from the directory and combine them into one DataFrame."""
     # Find all files matching the pattern (e.g., Participant_1_GZ.csv)
-    files = sorted(root.glob("Participant_*.csv"))
+    files = sorted(root.glob("Participant_*_Features.csv"))
     if not files:
         raise FileNotFoundError(f"No labeled files in {root}")
 
