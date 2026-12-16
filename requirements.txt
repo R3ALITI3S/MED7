@@ -1,0 +1,15 @@
+# Core data and plotting
+pandas==2.3.3
+numpy==2.2.6
+matplotlib==3.10.7
+seaborn==0.13.2
+# Machine learning and model serialization
+scikit-learn==1.7.2
+joblib==1.5.2
+# Computer vision and YOLO
+opencv-python==4.12.0.88
+torch==2.9.1
+ultralytics==8.4.241
+# Tobii Glasses 3
+# g3pylib is distributed outside PyPI. Install it separately with the package
+# or repository URL supplied for your Glasses 3 SDK environment.
