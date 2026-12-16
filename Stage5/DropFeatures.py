@@ -4,7 +4,7 @@ from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
-INPUT_DIR = PROJECT_ROOT / "Stage5" / "Stage5Data"
+INPUT_DIR = PROJECT_ROOT / "Stage 3" / "Stage3Data"
 OUTPUT_DIR = PROJECT_ROOT / "Stage5" / "FeatureDrop"
 
 
