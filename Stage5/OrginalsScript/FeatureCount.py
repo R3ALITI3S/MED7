@@ -41,7 +41,7 @@ if __name__ == "__main__":
     VELOCITY_COL = "velocity"
     X_COL = "angle_x"
     Y_COL = "angle_y"
-    MICROSACCADE_MAX_AMP = 0.025  # Amplitude cutoff in same units as X_COL/Y_COL (e.g., degrees)
+    MICROSACCADE_MAX_AMP = 0.025  # Amplitude cutoff in same units as X_COL/Y_COL
 
     # Assign a unique ID to each contiguous block of identical events per participant
     df["event_id"] = (
