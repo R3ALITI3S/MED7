@@ -6,10 +6,12 @@ from sklearn.impute import SimpleImputer
 from sklearn.metrics import classification_report
 from sklearn.metrics import confusion_matrix
 from sklearn.metrics import f1_score
-from Processing.DataSplit import load_all_labeled, get_folds #Loads the file DataSplit.py
+from Processing.DataSplit import load_all_labeled, get_folds, PROJECT_ROOT  # Loads the file DataSplit.py
 from sklearn.metrics import roc_auc_score
 import joblib
 from sklearn.dummy import DummyClassifier
+import matplotlib.pyplot as plt
+import seaborn as sns
 
 # Load all participant data from the preprocessing directory
 df = load_all_labeled()
@@ -54,8 +56,14 @@ folds = get_folds(df, group_col="participant_id", method="loso")
 scores = []  # will hold one accuracy score per held-out participant
 f1_macro_scores = []
 roc_auc_scores = []
+#Used for DummyClassifier results
 dummy_scores = []
 dummy_f1_scores = []
+#Used for confusion matrix
+all_y_preds = []
+all_y_trues = []
+#Used for plotting accuracy and f1-score
+participant_ids = []
 
 # A single Random Forest, this is intentionally kept simple for the baseline, since the goal here is a fast, interpretable model we can read feature importances out of, not maximum accuracy.
 # SimpleImputer fills missing values (median) before the forest sees them.
@@ -77,6 +85,7 @@ feature_importances = []
 for train_idx, test_idx in folds:
     dummy = DummyClassifier(strategy="most_frequent")
     participant = df.iloc[test_idx]["participant_id"].iloc[0]
+    participant_ids.append(participant) #For accuracy and f1-score
     X_train, X_test = X[train_idx], X[test_idx]
     y_train, y_test = y[train_idx], y[test_idx]
     dummy.fit(X_train, y_train)
@@ -94,6 +103,8 @@ for train_idx, test_idx in folds:
     print(f"\n===== Participant {participant} =====")
 
     y_pred = rf_pipeline.predict(X_test)
+    all_y_preds.extend(y_pred)
+    all_y_trues.extend(y_test)
 
     # Calculate ROC-AUC for binary classification
     # Only possible when both classes are present in the test fold
@@ -132,8 +143,46 @@ for train_idx, test_idx in folds:
         )
     )
     print(f"Fold Macro-F1: {f1_macro_scores[-1]:.3f}")
-# Pull the actual RandomForestClassifier back out of the pipeline so we can inspect its feature importances.
-# Because rf_pipeline is trained again for each LOSO fold,
+
+#Confusion matrix for each AOI
+class_labels = ["Robot", "TV", "none"]
+cm_total = confusion_matrix(all_y_trues, all_y_preds, labels=class_labels)
+cm_normalized = confusion_matrix(all_y_trues, all_y_preds, labels=class_labels, normalize="true")
+
+plt.figure(figsize=(7, 5))
+sns.heatmap(cm_total, annot=True, fmt="d", cmap="Blues", xticklabels=class_labels, yticklabels=class_labels)
+plt.xlabel("Predicted AOI")
+plt.ylabel("Actual AOI")
+plt.title("Random Forest - LOSO Confusion Matrix")
+plt.tight_layout()
+plt.savefig(PROJECT_ROOT / "Stage6" / "LOSO_Confusion_Matrix.png", dpi=300, bbox_inches="tight")
+plt.show()
+
+plt.figure(figsize=(7, 5))
+sns.heatmap(cm_normalized, annot=True, fmt=".2f", cmap="Blues", vmin=0, vmax=1, xticklabels=class_labels, yticklabels=class_labels)
+plt.xlabel("Predicted AOI")
+plt.ylabel("Actual AOI")
+plt.title("Random Forest - Normalized LOSO Confusion Matrix")
+plt.tight_layout()
+plt.savefig(PROJECT_ROOT / "Stage6" / "LOSO_Normalized_Confusion_Matrix.png", dpi=300, bbox_inches="tight")
+plt.show()
+
+#Accuracy and f1-plots
+x = np.arange(len(participant_ids))
+width = 0.3
+fig, ax = plt.subplots(figsize=(12, 6))
+ax.bar(x - width / 2, scores, width, label="Accuracy", color="steelblue")
+ax.bar(x + width / 2, f1_macro_scores, width, label="Macro-F1", color="darkorange")
+ax.set_xlabel("Participant")
+ax.set_ylabel("Score")
+ax.set_title("Random Forest - LOSO Performance per Participant")
+ax.set_xticks(x)
+ax.set_xticklabels(participant_ids)
+ax.set_ylim(0, 1)
+ax.legend()
+plt.tight_layout()
+plt.savefig(PROJECT_ROOT / "Stage6" / "LOSO_Performance.png", dpi=300, bbox_inches="tight")
+plt.show()
 
 # LOSO above was only for evaluating generalization to unseen participants.
 # For the actual deployed/live model, refit on the FULL dataset (all participants).
@@ -168,10 +217,34 @@ print(f"\nMean LOSO accuracy: {np.mean(scores):.3f}")
 print(f"Std LOSO accuracy: {np.std(scores):.3f}")
 print(f"\nMean LOSO Macro-F1: {np.mean(f1_macro_scores):.3f}")
 print(f"Std LOSO Macro-F1: {np.std(f1_macro_scores):.3f}")
+print(f"Mean Dummy Accuracy: {np.mean(dummy_scores):.3f}")
+print(f"Mean Dummy Macro-F1: {np.mean(dummy_f1_scores):.3f}")
 if roc_auc_scores:
     print(f"\nMean LOSO ROC-AUC: {np.mean(roc_auc_scores):.3f}")
     print(f"Std LOSO ROC-AUC: {np.std(roc_auc_scores):.3f}")
 else:
     print("\nROC-AUC could not be calculated for any fold.")
-print(f"Mean Dummy Accuracy: {np.mean(dummy_scores):.3f}")
-print(f"Mean Dummy Macro-F1: {np.mean(dummy_f1_scores):.3f}")
+
+# Compare Random Forest and DummyClassifier
+metrics = ["Accuracy", "Macro-F1"]
+rf_results = [np.mean(scores), np.mean(f1_macro_scores)]
+dummy_results = [np.mean(dummy_scores), np.mean(dummy_f1_scores)]
+x = np.arange(len(metrics))
+width = 0.35
+fig, ax = plt.subplots(figsize=(8, 6))
+bars_rf = ax.bar(x - width / 2, rf_results, width, label="Random Forest", color="steelblue")
+bars_dummy = ax.bar(x + width / 2, dummy_results, width, label="DummyClassifier", color="darkorange")
+ax.bar_label(bars_rf, fmt="%.3f", padding=3)
+ax.bar_label(bars_dummy, fmt="%.3f", padding=3)
+ax.set_xlabel("Evaluation Metric")
+ax.set_ylabel("Score")
+ax.set_title("Random Forest vs DummyClassifier - LOSO Evaluation")
+ax.set_xticks(x)
+ax.set_xticklabels(metrics)
+ax.set_ylim(0, 1)
+ax.legend()
+ax.grid(axis="y", linestyle="--", alpha=0.3)
+plt.tight_layout()
+output_path = PROJECT_ROOT / "Stage6" / "RF_vs_Dummy.png"
+plt.savefig(output_path, dpi=300, bbox_inches="tight")
+plt.show()
