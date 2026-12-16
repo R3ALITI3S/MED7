@@ -157,7 +157,7 @@ plt.xlabel("Predicted AOI")
 plt.ylabel("Actual AOI")
 plt.title("Model A (Visual Attention Target) - LOSO Confusion Matrix")
 plt.tight_layout()
-plt.savefig(PROJECT_ROOT / "Stage6" / "ModelA" / "LOSO_Confusion_Matrix.png", dpi=300, bbox_inches="tight")
+plt.savefig(PROJECT_ROOT / "Stage6" / "ModelA" / "LOSO_Confusion_Matrix_ModelA.png", dpi=300, bbox_inches="tight")
 plt.show()
 
 plt.figure(figsize=(7, 5))
@@ -166,7 +166,7 @@ plt.xlabel("Predicted AOI")
 plt.ylabel("Actual AOI")
 plt.title("Model A (Visual Attention Target) - Normalized LOSO Confusion Matrix")
 plt.tight_layout()
-plt.savefig(PROJECT_ROOT / "Stage6" / "ModelA" / "LOSO_Normalized_Confusion_Matrix.png", dpi=300, bbox_inches="tight")
+plt.savefig(PROJECT_ROOT / "Stage6" / "ModelA" / "LOSO_Normalized_Confusion_Matrix_ModelA.png", dpi=300, bbox_inches="tight")
 plt.show()
 
 #Accuracy and f1-plots
@@ -183,7 +183,7 @@ ax.set_xticklabels(participant_ids)
 ax.set_ylim(0, 1)
 ax.legend()
 plt.tight_layout()
-plt.savefig(PROJECT_ROOT / "Stage6" / "ModelA" / "LOSO_Performance.png", dpi=300, bbox_inches="tight")
+plt.savefig(PROJECT_ROOT / "Stage6" / "ModelA" / "LOSO_Performance_ModelA.png", dpi=300, bbox_inches="tight")
 plt.show()
 
 # LOSO above was only for evaluating generalization to unseen participants.
@@ -247,6 +247,6 @@ ax.set_ylim(0, 1)
 ax.legend()
 ax.grid(axis="y", linestyle="--", alpha=0.3)
 plt.tight_layout()
-output_path = PROJECT_ROOT / "Stage6" / "ModelA" / "RF_vs_Dummy.png"
+output_path = PROJECT_ROOT / "Stage6" / "ModelA" / "RF_vs_Dummy_ModelA.png"
 plt.savefig(output_path, dpi=300, bbox_inches="tight")
 plt.show()

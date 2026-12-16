@@ -12,6 +12,7 @@ import joblib
 from sklearn.dummy import DummyClassifier
 import matplotlib.pyplot as plt
 import seaborn as sns
+from sklearn.metrics import roc_curve
 
 (PROJECT_ROOT / "Stage6" / "ModelB").mkdir(parents=True, exist_ok=True)
 
@@ -49,6 +50,8 @@ feature_columns = [
     "robot_dwell_ratio",
     "robot_ratio",
     "tv_ratio",
+    "robot_mean_dwell",
+    "tv_mean_dwell",
 
     #Fixation
     "fixation_count",
@@ -112,6 +115,9 @@ rf_pipeline = make_pipeline(
 
 feature_importances = []
 
+mean_fpr = np.linspace(0, 1, 100)
+tprs = []  # one interpolated TPR curve per fold
+
 # Loop over every fold (every participant held out in turn),
 # train fresh on everyone else, and evaluate purely on the one held-out participant.
 for train_idx, test_idx in folds:
@@ -153,6 +159,13 @@ for train_idx, test_idx in folds:
 
         print(f"Fold ROC-AUC: {roc_auc:.3f}")
 
+        # Collect this fold's ROC curve, resampled onto a common FPR grid
+        # so folds with different sample counts can be averaged.
+        fpr, tpr, _ = roc_curve(y_test == rf_pipeline.classes_[1], y_prob)
+        interp_tpr = np.interp(mean_fpr, fpr, tpr)
+        interp_tpr[0] = 0.0
+        tprs.append(interp_tpr)
+
     # Precision/recall/F1 per class,
     # so we can see if the model is weaker on one attention category (e.g. "neither") than the others.
     print(classification_report(y_test, y_pred))
@@ -176,6 +189,34 @@ for train_idx, test_idx in folds:
         )
     )
     print(f"Fold Macro-F1: {f1_macro_scores[-1]:.3f}")
+#ROC-AUC curve
+if tprs:
+    mean_tpr = np.mean(tprs, axis=0)
+    mean_tpr[-1] = 1.0
+    std_tpr = np.std(tprs, axis=0)
+    tpr_upper = np.minimum(mean_tpr + std_tpr, 1)
+    tpr_lower = np.maximum(mean_tpr - std_tpr, 0)
+
+    plt.figure(figsize=(7, 6))
+    for tpr in tprs:
+        plt.plot(mean_fpr, tpr, color="gray", alpha=0.3, linewidth=1)
+
+    plt.plot(
+        mean_fpr, mean_tpr, color="steelblue", linewidth=2,
+        label=f"Mean ROC (AUC = {np.mean(roc_auc_scores):.3f} \u00b1 {np.std(roc_auc_scores):.3f})"
+    )
+    plt.fill_between(mean_fpr, tpr_lower, tpr_upper, color="steelblue", alpha=0.2, label="\u00b1 1 std. dev.")
+    plt.plot([0, 1], [0, 1], linestyle="--", color="black", alpha=0.6, label="Chance")
+
+    plt.xlabel("False Positive Rate")
+    plt.ylabel("True Positive Rate")
+    plt.title("Model B (Task Relevance) - LOSO ROC Curve")
+    plt.legend(loc="lower right")
+    plt.tight_layout()
+    plt.savefig(PROJECT_ROOT / "Stage6" / "ModelB" / "ROC_Curve.png", dpi=300, bbox_inches="tight")
+    plt.show()
+else:
+    print("ROC curve could not be plotted: no fold had both classes present in its test set.")
 
 #Confusion matrix for each AOI
 class_labels = CLASS_LABELS
@@ -188,7 +229,7 @@ plt.xlabel("Predicted AOI")
 plt.ylabel("Actual AOI")
 plt.title("Model B (Task Relevance) - LOSO Confusion Matrix")
 plt.tight_layout()
-plt.savefig(PROJECT_ROOT / "Stage6" / "ModelB" / "LOSO_Confusion_Matrix.png", dpi=300, bbox_inches="tight")
+plt.savefig(PROJECT_ROOT / "Stage6" / "ModelB" / "LOSO_Confusion_Matrix_ModelB.png", dpi=300, bbox_inches="tight")
 plt.show()
 
 plt.figure(figsize=(7, 5))
@@ -197,7 +238,7 @@ plt.xlabel("Predicted AOI")
 plt.ylabel("Actual AOI")
 plt.title("ModelB (Task Relevance) - Normalized LOSO Confusion Matrix")
 plt.tight_layout()
-plt.savefig(PROJECT_ROOT / "Stage6" / "ModelB" / "LOSO_Normalized_Confusion_Matrix.png", dpi=300, bbox_inches="tight")
+plt.savefig(PROJECT_ROOT / "Stage6" / "ModelB" / "LOSO_Normalized_Confusion_Matrix_ModelB.png", dpi=300, bbox_inches="tight")
 plt.show()
 
 #Accuracy and f1-plots
@@ -214,7 +255,7 @@ ax.set_xticklabels(participant_ids)
 ax.set_ylim(0, 1)
 ax.legend()
 plt.tight_layout()
-plt.savefig(PROJECT_ROOT / "Stage6" / "ModelB" / "LOSO_Performance.png", dpi=300, bbox_inches="tight")
+plt.savefig(PROJECT_ROOT / "Stage6" / "ModelB" / "LOSO_Performance_ModelB.png", dpi=300, bbox_inches="tight")
 plt.show()
 
 # LOSO above was only for evaluating generalization to unseen participants.
@@ -271,13 +312,13 @@ ax.bar_label(bars_rf, fmt="%.3f", padding=3)
 ax.bar_label(bars_dummy, fmt="%.3f", padding=3)
 ax.set_xlabel("Evaluation Metric")
 ax.set_ylabel("Score")
-ax.set_title("Random Forest vs DummyClassifier - LOSO Evaluation")
+ax.set_title("ModelB (Task Relevance) - Random Forest vs DummyClassifier - LOSO Evaluation")
 ax.set_xticks(x)
 ax.set_xticklabels(metrics)
 ax.set_ylim(0, 1)
 ax.legend()
 ax.grid(axis="y", linestyle="--", alpha=0.3)
 plt.tight_layout()
-output_path = PROJECT_ROOT / "Stage6" / "ModelB" / "RF_vs_Dummy.png"
+output_path = PROJECT_ROOT / "Stage6" / "ModelB" / "RF_vs_Dummy_ModelB.png"
 plt.savefig(output_path, dpi=300, bbox_inches="tight")
 plt.show()
