@@ -393,3 +393,8 @@ The scripts are reliable only while these relationships remain consistent:
   data.
 - The saved inference pipeline includes median imputation and receives exactly
   the same feature-column order used during training.
+
+## Overview of the model
+<p align="center">
+  <img width="2002" height="8192" alt="Tobii Gaze Feature Pipeline-2026-12-17-122929" src="https://github.com/user-attachments/assets/39de5174-3bf9-4a12-85bb-55d212e3f006" />
+</p>
