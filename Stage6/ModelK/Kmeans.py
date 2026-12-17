@@ -1,12 +1,11 @@
 
 # K-MEANS CLUSTERING FOR EYE-TRACKING DATA
 
-
-import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
 import seaborn as sns
 import joblib
+import pandas as pd
 
 from sklearn.preprocessing import StandardScaler
 from sklearn.cluster import KMeans
@@ -32,8 +31,9 @@ print("Participants:", df["participant_id"].nunique())
 # Output directory
 OUTPUT_PREFIX = "kmeans_eye_tracking"
 
-# Number of clusters to test
-K_RANGE = range(2, 11)
+# Number of clusters to test and everythin in the range of these two numbers
+K_minimum = 2
+K_maximum = 11
 
 # Selected number of clusters
 # Set to None to automatically select using silhouette score
@@ -151,8 +151,8 @@ inertia = []
 silhouette_scores = []
 
 valid_k = range(
-    2,
-    min(11, len(X))
+    K_minimum,
+    min(K_maximum, len(X))
 )
 
 # start the model looking for clusters
