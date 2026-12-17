@@ -1,4 +1,4 @@
-# MED7: Gaze, AOI, and Attention Classification
+# Gaze, AOI, and Attention Classification
 MED7 is an end-to-end research project that turns Tobii Glasses 3 recordings into
 attention-classification datasets and models. The pipeline combines:
 - Raw and processed gaze/pupil measurements
