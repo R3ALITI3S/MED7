@@ -11,6 +11,9 @@ attention-classification datasets and models. The pipeline combines:
 The project is organized as six stages. Stage 1 and Stage 2 prepare gaze data,
 Stages 3-5 create and analyze features, and Stage 6 trains/evaluates the final
 models.
+
+<img width="8192" height="1001" alt="Tobii Gaze Feature Pipeline-2026-12-17-105928" src="https://github.com/user-attachments/assets/7c613a97-7806-4e4f-b190-cfab5f4d61b0" />
+
 ## Project objective
 The project answers two related questions:
 - **Model A - visual attention target:** Given one 5-second window, does the
